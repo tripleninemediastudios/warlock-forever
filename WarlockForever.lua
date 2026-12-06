@@ -27,7 +27,7 @@ local function Known(id)
   if IsPlayerSpell then return IsPlayerSpell(id) end
   return IsSpellKnown(id)
 end
-local defaults = { shardTrim = true, announce = true }
+local defaults = { shardTrim = true, announce = true, trimShadowburn = false }
 local db
 
 local function Say(msg)
@@ -104,10 +104,11 @@ trim:SetScript("OnClick", function() Safe(TrimShards) end)
 -- Drain Soul from any action bar button (the spell itself or your own macro) also
 -- trims, in the same key press. The hook runs after the game's own UseAction.
 local DRAIN_SOUL = { [1120] = true, [8288] = true, [8289] = true, [11675] = true }
+local SHADOWBURN = { [17877] = true, [18867] = true, [18868] = true, [18869] = true, [18870] = true, [18871] = true }
 local function IsDrainSoulAction(slot)
   local kind, id = GetActionInfo(slot)
   if kind == "macro" and GetMacroSpell then id = GetMacroSpell(id) kind = "spell" end
-  return kind == "spell" and DRAIN_SOUL[id]
+  return kind == "spell" and (DRAIN_SOUL[id] or (db and db.trimShadowburn and SHADOWBURN[id]))
 end
 if UseAction then
   hooksecurefunc("UseAction", function(slot)
@@ -452,10 +453,11 @@ local function BuildPanel()
   title:SetText("Warlock Forever")
 
   AddCheck(-48, "shardTrim", "Shard Trim: on Drain Soul, if the soul bag is full, delete its last shard")
-  AddCheck(-76, "announce", "Chat line when a shard is deleted")
+  AddCheck(-76, "trimShadowburn", "Also on Shadowburn (it uses a shard itself, so a full bag drops by 2)", nil, 40)
+  AddCheck(-104, "announce", "Chat line when a shard is deleted")
 
   local rhead = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  rhead:SetPoint("TOPLEFT", 16, -226)
+  rhead:SetPoint("TOPLEFT", 16, -254)
   rhead:SetText("Reminders (icons when something is missing)")
   -- While this page is open and the reminders are unlocked, every turned-on reminder
   -- shows so you can drag them into place.
@@ -463,16 +465,16 @@ local function BuildPanel()
     remind.preview = panel:IsVisible() and not db.remindLocked
     UpdateReminders()
   end
-  AddCheck(-248, "reminders", "Show reminders", RemindRefresh)
+  AddCheck(-276, "reminders", "Show reminders", RemindRefresh)
   for i, r in ipairs(REMINDERS) do
-    AddCheck(-248 - i * 28, r.key, r.label, RemindRefresh, 40)
+    AddCheck(-276 - i * 28, r.key, r.label, RemindRefresh, 40)
   end
-  AddCheck(-248 - (#REMINDERS + 1) * 28, "remindLocked",
+  AddCheck(-276 - (#REMINDERS + 1) * 28, "remindLocked",
     "Lock reminders in place (unlocked: drag them to move)", RemindRefresh)
   panel:SetScript("OnHide", function() remind.preview = false Safe(UpdateReminders) end)
 
   local head = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  head:SetPoint("TOPLEFT", 16, -112)
+  head:SetPoint("TOPLEFT", 16, -140)
   head:SetText("Drag to your action bar")
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   note:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
@@ -481,7 +483,7 @@ local function BuildPanel()
   for i, a in ipairs(ACTIONS) do
     local b = CreateFrame("Button", nil, panel)
     b:SetSize(40, 40)
-    b:SetPoint("TOPLEFT", 16 + (i - 1) * 56, -150)
+    b:SetPoint("TOPLEFT", 16 + (i - 1) * 56, -178)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
