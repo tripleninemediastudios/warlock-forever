@@ -1052,7 +1052,7 @@ local function BuildPanel()
   Section("Soul Shards")
   Hint("Drag these to your action bar.")
   DragRow({ ACTIONS[1], ACTIONS[2] })
-  Box("Shard Trim", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag is full, "
+  Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag is full, "
     .. "deletes the Soul Shard in the soul bag's last slot so the new one has room. Never touches any other bag "
     .. "or any other item.")
   Box("Chat line when a shard is deleted", "announce", nil, 18)
