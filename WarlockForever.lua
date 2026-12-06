@@ -43,18 +43,34 @@ end
 ---------------------------------------------------------------------------
 -- 1. Shard Trim
 ---------------------------------------------------------------------------
+local function Hidden(v) return issecretvalue and issecretvalue(v) end
+
 local function IsSoulBag(bag)
   local free, family = C.GetContainerNumFreeSlots(bag)
-  return family and bit.band(family, SOUL_BAG_FAMILY) ~= 0, free
+  if Hidden(free) or Hidden(family) or type(family) ~= "number" then return false, 0 end
+  return bit.band(family, SOUL_BAG_FAMILY) ~= 0, free
 end
 
-local function DeleteAt(bag, slot)
+-- The only place anything is deleted. Every guard must pass, or nothing happens:
+--  1. the bag is one of your equipped bags (never the backpack or the bank),
+--  2. the game says it is a soul bag,
+--  3. the item in that slot is a Soul Shard,
+--  4. after picking it up, the item on the cursor is still a Soul Shard.
+-- If any check fails after the pickup, the item is put straight back.
+local function DeleteShardAt(bag, slot)
+  if type(bag) ~= "number" or bag < FIRST_BAG or bag > LAST_BAG then return false end
+  if not IsSoulBag(bag) then return false end
+  local id = C.GetContainerItemID(bag, slot)
+  if Hidden(id) or id ~= SHARD_ID then return false end
+  if GetCursorInfo() then return false end -- never delete something you are holding
   C.PickupContainerItem(bag, slot)
-  if GetCursorInfo() == "item" then
+  local kind, cursorID = GetCursorInfo()
+  if kind == "item" and not Hidden(cursorID) and cursorID == SHARD_ID then
     DeleteCursorItem()
     return true
   end
-  ClearCursor()
+  ClearCursor() -- not a shard after all: put it back
+  return false
 end
 
 -- Only ever touches the soul bag: when every soul bag is full, deletes the one
@@ -73,7 +89,7 @@ local function TrimShards()
   end
   for _, bag in ipairs(soulBags) do
     local slot = C.GetContainerNumSlots(bag)
-    if C.GetContainerItemID(bag, slot) == SHARD_ID and DeleteAt(bag, slot) then
+    if DeleteShardAt(bag, slot) then
       if db.announce then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
       return
     end
