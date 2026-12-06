@@ -901,11 +901,17 @@ local function BuildPanel()
 
   local y, x = -36, 14
   local refreshers = {}
-  local function Section(text)
-    local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  -- a section header: gold title with a thin purple line under it
+  local function Section(text, width)
+    y = y - 2
+    local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     h:SetPoint("TOPLEFT", x, y)
     h:SetText(text)
-    y = y - 16
+    local line = o:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(0.58, 0.40, 0.85, 0.55)
+    line:SetSize(width or 250, 1)
+    line:SetPoint("TOPLEFT", x, y - 16)
+    y = y - 24
   end
   local function Box(label, key, tip, indent, after)
     local cb = CreateFrame("CheckButton", nil, o, "UICheckButtonTemplate")
@@ -1100,7 +1106,7 @@ local function BuildPanel()
 
   -- Full width: Pet buttons. Rows = buttons (drag icon), columns = demons.
   x, y = 14, math.min(col1Y, col2Y) - 10
-  Section("Pet buttons  |cff888888(drag one to your bar, then pick what it does for each demon)|r")
+  Section("Pet buttons  |cff888888(drag one to your bar, then pick what it does for each demon)|r", 790)
   local COL_W, LEFT = 150, 70
   for c, family in ipairs(PET_FAMILIES) do
     local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
