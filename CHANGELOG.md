@@ -20,3 +20,4 @@
 - Announce summons: your own message ({target} = name); empty uses the default.
 - Tracker bars only pop up when something is missing or ready; option to show every bar.
 - Macros have a blank name, so no text shows on your action buttons (found by a hidden #wlf line; old ones renamed in place).
+- Pet and summon buttons show real icons (the pet's ability; remembered when no demon is out) instead of a question mark.

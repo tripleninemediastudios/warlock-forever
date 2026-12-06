@@ -418,7 +418,29 @@ local function UpdatePetBar()
     b:SetAttribute("type", slot and "pet" or nil)
     b:SetAttribute("action", slot)
     b.texture = texture
+    if texture and layout[i] then -- remember it, for when no demon is out
+      db.petIcons = db.petIcons or {}
+      db.petIcons[layout[i]] = texture
+    end
   end
+end
+
+-- The icon for Pet button i: the ability it does for the demon you have out; with no
+-- demon out, the last icon seen for one of its choices (or the demon's summon icon).
+local SUMMON_IDS = { Imp = 688, Voidwalker = 697, Succubus = 712, Felhunter = 691 }
+local function PetIcon(i)
+  if petButtons[i].texture then return petButtons[i].texture end
+  if not db then return "INV_Misc_QuestionMark" end
+  for _, family in ipairs(PET_FAMILIES) do
+    local choice = PetLayout(family)[i]
+    if choice and db.petIcons and db.petIcons[choice] then return db.petIcons[choice] end
+  end
+  for _, family in ipairs(PET_FAMILIES) do
+    if PetLayout(family)[i] and SUMMON_IDS[family] and Known(SUMMON_IDS[family]) then
+      return GetSpellTexture(SUMMON_IDS[family])
+    end
+  end
+  return "INV_Misc_QuestionMark"
 end
 
 ---------------------------------------------------------------------------
@@ -728,7 +750,7 @@ for _, d in ipairs({ { "Imp", 688 }, { "Voidwalker", 697 }, { "Succubus", 712 },
       local fd = db and db.felDom and Known(FEL_DOMINATION) and "/cast Fel Domination\n" or ""
       return "#showtooltip " .. spell .. "\n" .. fd .. "/cast " .. spell
     end,
-    icon = function() return "INV_Misc_QuestionMark" end,
+    icon = function() return GetSpellTexture(d[2]) or "INV_Misc_QuestionMark" end,
     panelIcon = function() return GetSpellTexture(d[2]) end }
   ACTIONS[#ACTIONS + 1] = a
   SUMMON_ACTIONS[#SUMMON_ACTIONS + 1] = a
@@ -760,7 +782,7 @@ local PET_ACTIONS = {}
 for i = 1, PET_BUTTONS do
   local a = { key = "pet" .. i, label = "Pet " .. i, macro = "WLF Pet " .. i,
     body = function() return PetMacroBody(i) end,
-    icon = function() return "INV_Misc_QuestionMark" end,
+    icon = function() return PetIcon(i) end,
     panelIcon = function() return petButtons[i].texture or "INV_Misc_QuestionMark" end }
   ACTIONS[#ACTIONS + 1] = a
   PET_ACTIONS[i] = a
