@@ -353,11 +353,8 @@ end
 local function UpdateNightfall()
   if not db then return end
   NightfallStyle()
-  -- While the settings are open it shows (silently) so you can see your choice; raised
-  -- above the window so it isn't hidden behind it. Clicks pass through it either way.
   local proc = HasShadowTrance()
-  local up = db.nightfall and (proc or nightfall.preview)
-  nightfall:SetFrameStrata(nightfall.preview and "FULLSCREEN_DIALOG" or "BACKGROUND")
+  local up = db.nightfall and proc
   if up and not nightfall:IsShown() then
     nightfall:Show()
     if proc and db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
@@ -1074,13 +1071,66 @@ local function BuildPanel()
   Box("Nightfall alert", "nightfall", "When Shadow Trance procs (your next Shadow Bolt is instant), "
     .. "purple art shows at both sides of your character, like a mage's proc.", nil, UpdateNightfall)
   Box("Sound", "nightfallSound", "Play the game's proc sound with the Nightfall alert.", 18)
+  -- A small live preview in the window, so the real art never covers the settings.
+  local mini = CreateFrame("Frame", nil, o)
+  mini:SetSize(84, 62)
+  mini:SetPoint("TOPLEFT", x + 176, y + 4)
+  do
+    local bg = mini:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.45)
+    local you = mini:CreateTexture(nil, "ARTWORK") -- where your character stands
+    you:SetSize(14, 14)
+    you:SetPoint("CENTER", 0, -6)
+    you:SetTexture(GetSpellTexture(SHADOW_TRANCE) or 136223)
+    you:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local center = CreateFrame("Frame", nil, mini)
+    center:SetSize(36, 36)
+    center:SetPoint("CENTER", 0, -6)
+    local glow = CreateFrame("Frame", nil, mini) -- holds the art, so it can pulse as one
+    glow:SetAllPoints()
+    local function Art(w, h, ...)
+      local t = glow:CreateTexture(nil, "ARTWORK")
+      t:SetSize(w, h)
+      t:SetPoint(...)
+      t:SetTexture(NIGHTFALL_ART)
+      return t
+    end
+    mini.left = Art(18, 36, "RIGHT", center, "LEFT")
+    mini.right = Art(18, 36, "LEFT", center, "RIGHT")
+    mini.right:SetTexCoord(1, 0, 0, 1)
+    mini.top = Art(36, 18, "BOTTOM", center, "TOP")
+    mini.top:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
+    local pulse = glow:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    local p = pulse:CreateAnimation("Alpha")
+    p:SetFromAlpha(1)
+    p:SetToAlpha(0.6)
+    p:SetDuration(0.7)
+    mini:SetScript("OnShow", function() pulse:Play() end)
+    mini:SetScript("OnHide", function() pulse:Stop() end)
+  end
+  local function MiniRefresh()
+    local style = db.nightfallStyle or "sides"
+    local sides, top = style ~= "top", style ~= "sides"
+    mini.left:SetShown(sides)
+    mini.right:SetShown(sides)
+    mini.top:SetShown(top)
+  end
+  refreshers[#refreshers + 1] = MiniRefresh
+  mini:SetScript("OnEnter", function(self)
+    Tip(self, "Nightfall preview", "How the alert looks around your character. The real one shows when Shadow Trance procs.")
+  end)
+  mini:SetScript("OnLeave", GameTooltip_Hide)
+  mini:EnableMouse(true)
   Dropdown(150, x + 18, y, function()
     return { { "sides", "Both sides" }, { "top", "Across the top" }, { "both", "Sides and top" } }
   end, function() return db.nightfallStyle end, function(v)
     db.nightfallStyle = v
-    Safe(UpdateNightfall) -- it's showing while the settings are open
+    Safe(UpdateNightfall)
+    Safe(MiniRefresh)
   end)
-  y = y - 30
+  y = y - 40
   Box("Soulstone tracker", "ssTracker", "After you soulstone someone: their name and the 30 minutes left, "
     .. "on the Soulstone bar in the tracker.", nil, RemindRefresh)
   Box("Announce summons", "summonAnnounce", "When you press Ritual of Summoning on your bar, one party or raid "
@@ -1199,14 +1249,10 @@ local function BuildPanel()
   o:SetScript("OnShow", function()
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
-    nightfall.preview = true
-    Safe(UpdateNightfall)
   end)
   o:SetScript("OnHide", function()
     remind.preview = false
     Safe(UpdateReminders)
-    nightfall.preview = nil
-    Safe(UpdateNightfall)
   end)
   GuardScripts(o, "settings", true) -- every button and box in the window, errors stay quiet
 end
