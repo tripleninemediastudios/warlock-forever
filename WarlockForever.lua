@@ -6,7 +6,7 @@
 --    macro /run scripts, so this runs from a button: /click WarlockForeverShardTrim.
 -- 2. Soulstone: one button that uses your soulstone, or creates one if you have none.
 --    Drain Soul from your action bars trims too, in the same press.
--- 3. Pet 1-6: drag-to-bar macros whose ability you choose per demon.
+-- 3. Pet 1-4: drag-to-bar macros whose ability you choose per demon.
 -- 4. Reminders for missing buffs and stones (each one optional).
 
 local ADDON = ...
@@ -165,7 +165,7 @@ local function UpdateSoulstone()
 end
 
 ---------------------------------------------------------------------------
--- 3. Pet 1-6: you pick what each one does for each demon
+-- 3. Pet 1-4: you pick what each one does for each demon
 -- (Settings > Warlock Forever > Pet Bar); it switches with the demon you have out.
 ---------------------------------------------------------------------------
 local PET_FAMILIES = { "Imp", "Voidwalker", "Succubus", "Felhunter" }
@@ -178,7 +178,7 @@ local PET_ABILITIES = {
 -- Pet commands, as the pet bar names them (tokens with in-game text in _G).
 local PET_COMMANDS = { "PET_ACTION_ATTACK", "PET_ACTION_FOLLOW", "PET_ACTION_WAIT",
   "PET_MODE_PASSIVE", "PET_MODE_DEFENSIVE", "PET_MODE_AGGRESSIVE" }
-local PET_BUTTONS = 6
+local PET_BUTTONS = 4
 
 local function ChoiceLabel(choice)
   if not choice then return "(empty)" end
@@ -205,7 +205,7 @@ local function PetLayout(family)
 end
 
 -- Hidden buttons: nothing new appears on screen and no key bindings are touched.
--- You drag "Pet 1-6" from the settings onto your own action bars; each is a macro
+-- You drag "Pet 1-4" from the settings onto your own action bars; each is a macro
 -- that clicks one of these, and its icon follows the demon you have out.
 local petButtons = {}
 for i = 1, PET_BUTTONS do
@@ -303,31 +303,51 @@ local REMINDERS = {
 }
 for _, r in ipairs(REMINDERS) do defaults[r.key] = true end
 defaults.reminders = true
+defaults.remindLocked = false -- unlocked at first so you can drag them where you want
 
 local remind = CreateFrame("Frame", "WarlockForeverReminders", UIParent)
 remind:SetSize(1, 34)
 remind:SetPoint("CENTER", 0, 120)
 remind:SetMovable(true)
 remind:SetClampedToScreen(true)
-remind:EnableMouse(true)
 remind:RegisterForDrag("LeftButton")
-remind:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
+remind:SetScript("OnDragStart", function(self)
+  if db and not db.remindLocked then self:StartMoving() end
+end)
 remind:SetScript("OnDragStop", function(self)
   self:StopMovingOrSizing()
   local point, _, rel, x, y = self:GetPoint()
   db.remindPos = { point, rel, x, y }
 end)
+remind:SetScript("OnEnter", function(self)
+  if db.remindLocked then return end
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:SetText("Warlock Forever reminders")
+  GameTooltip:AddLine("Drag to move. Lock them in place in /wlf settings.", 1, 1, 1, true)
+  GameTooltip:Show()
+end)
+remind:SetScript("OnLeave", GameTooltip_Hide)
+remind.bg = remind:CreateTexture(nil, "BACKGROUND")
+remind.bg:SetPoint("TOPLEFT", -6, 22)
+remind.bg:SetPoint("BOTTOMRIGHT", 6, -18)
+remind.bg:SetColorTexture(0, 0, 0, 0.45)
+remind.hint = remind:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+remind.hint:SetPoint("BOTTOM", remind, "TOP", 0, 4)
+remind.hint:SetText("Drag to move")
 remind.icons = {}
 
+-- preview: show every turned-on reminder (used while the settings window is open,
+-- so you can place them even when nothing is missing)
 local function UpdateReminders()
+  local preview = remind.preview
   if not db then return end
   local shown = {}
-  if db.reminders and not UnitIsDeadOrGhost("player") and not UnitOnTaxi("player") then
+  if db.reminders and (preview == true or (not UnitIsDeadOrGhost("player") and not UnitOnTaxi("player"))) then
     local buffs = PlayerBuffs()
     for _, r in ipairs(REMINDERS) do
       if db[r.key] then
         local ok, missing = pcall(r.check, buffs)
-        if ok and missing then shown[#shown + 1] = r end
+        if preview == true or (ok and missing) then shown[#shown + 1] = r end
       end
     end
   end
@@ -345,12 +365,17 @@ local function UpdateReminders()
     end
     f:ClearAllPoints()
     f:SetPoint("LEFT", (i - 1) * 46, 0)
-    f.tex:SetTexture("Interface\\Icons\\" .. r.icon)
+    f.tex:SetTexture("Interface\Icons\\" .. r.icon)
     f.text:SetText(r.label)
     f:Show()
   end
   for i = #shown + 1, #remind.icons do remind.icons[i]:Hide() end
-  remind:SetWidth(math.max(1, #shown * 46 - 12))
+  local unlocked = not db.remindLocked
+  remind:EnableMouse(unlocked)
+  remind.bg:SetShown(unlocked)
+  remind.hint:SetShown(unlocked)
+  remind:SetWidth(math.max(80, #shown * 46 - 12))
+  remind:SetFrameStrata(preview and "FULLSCREEN_DIALOG" or "MEDIUM")
   remind:SetShown(#shown > 0)
 end
 
@@ -430,10 +455,6 @@ local function AddCheck(y, key, label, onChange, x)
   text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
   text:SetText(label)
   cb:SetScript("OnClick", function(self)
-    if InCombatLockdown() and onChange and onChange ~= UpdateReminders then
-      self:SetChecked(db[key])
-      return Say("can't change that in combat.")
-    end
     db[key] = self:GetChecked() and true or false
     if onChange then Safe(onChange) end
   end)
@@ -450,18 +471,27 @@ local function BuildPanel()
 
   local rhead = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   rhead:SetPoint("TOPLEFT", 16, -226)
-  rhead:SetText("Reminders (icons when something is missing; Shift-drag them to move)")
-  AddCheck(-248, "reminders", "Show reminders", UpdateReminders)
-  for i, r in ipairs(REMINDERS) do
-    AddCheck(-248 - i * 28, r.key, r.label, UpdateReminders, 40)
+  rhead:SetText("Reminders (icons when something is missing)")
+  -- While this page is open and the reminders are unlocked, every turned-on reminder
+  -- shows so you can drag them into place.
+  local function RemindRefresh()
+    remind.preview = panel:IsVisible() and not db.remindLocked
+    UpdateReminders()
   end
+  AddCheck(-248, "reminders", "Show reminders", RemindRefresh)
+  for i, r in ipairs(REMINDERS) do
+    AddCheck(-248 - i * 28, r.key, r.label, RemindRefresh, 40)
+  end
+  AddCheck(-248 - (#REMINDERS + 1) * 28, "remindLocked",
+    "Lock reminders in place (unlocked: drag them to move)", RemindRefresh)
+  panel:SetScript("OnHide", function() remind.preview = false Safe(UpdateReminders) end)
 
   local head = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   head:SetPoint("TOPLEFT", 16, -112)
   head:SetText("Drag to your action bar")
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   note:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
-  note:SetText("Each one becomes a character macro, so it stays on your bar. Pet 1-6 follow your demon.")
+  note:SetText("Each one becomes a character macro, so it stays on your bar. Pet 1-4 follow your demon.")
 
   for i, a in ipairs(ACTIONS) do
     local b = CreateFrame("Button", nil, panel)
@@ -492,6 +522,7 @@ local function BuildPanel()
 
   panel:SetScript("OnShow", function()
     for key, cb in pairs(checks) do cb:SetChecked(db[key]) end
+    Safe(RemindRefresh)
   end)
 
   -- Pet Bar page: one row per demon, one cell per button.
@@ -507,10 +538,10 @@ local function BuildPanel()
   pnote:SetWidth(600)
   pnote:SetJustifyH("LEFT")
   pnote:SetText("Pick what each button does for each demon. Left-click a box for the next choice, right-click for the previous. "
-    .. "Drag Pet 1-6 from the main page onto your action bars; each one uses the row for the demon you have out.")
+    .. "Drag Pet 1-4 from the main page onto your action bars; each one uses the row for the demon you have out.")
 
   local cells = {}
-  local CELL_W, ROW_H, LEFT = 88, 30, 96
+  local CELL_W, ROW_H, LEFT = 128, 30, 96
   for c = 1, PET_BUTTONS do
     local h = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     h:SetPoint("TOPLEFT", LEFT + (c - 1) * CELL_W, -80)
