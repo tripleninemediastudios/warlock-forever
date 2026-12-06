@@ -1026,27 +1026,46 @@ local function BuildPanel()
     y = y - 56
   end
 
-  -- Column 1: Soul Shards, the main drag icons, stones
+  local COL_WIDTH = 250
+  -- a short gray line under a header that says what the section is for
+  local function Hint(text)
+    local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h:SetPoint("TOPLEFT", x + 2, y)
+    h:SetWidth(COL_WIDTH)
+    h:SetJustifyH("LEFT")
+    h:SetText(text)
+    y = y - math.ceil(h:GetStringHeight()) - 8
+  end
+  -- a label on the left with a drop-down beside it, on one line
+  local function DropRow(label, width, options, get, set)
+    local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    t:SetPoint("TOPLEFT", x + 4, y - 6)
+    t:SetText(label)
+    local dd = Dropdown(width, x + COL_WIDTH - width, y, options, get, set)
+    y = y - 32
+    return dd
+  end
+  local function Gap() y = y - 10 end
+
+  ---------------------------------------------------------------- Column 1: buttons
   Section("Soul Shards")
+  Hint("Drag these to your action bar.")
+  DragRow({ ACTIONS[1], ACTIONS[2] })
   Box("Shard Trim", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag is full, "
     .. "deletes the Soul Shard in the soul bag's last slot so the new one has room. Never touches any other bag "
     .. "or any other item.")
   Box("Chat line when a shard is deleted", "announce", nil, 18)
-  y = y - 8
-  Section("Drag to your action bar")
-  DragRow({ ACTIONS[1], ACTIONS[2], ACTIONS[3] })
-  local rl = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  rl:SetPoint("TOPLEFT", x + 4, y)
-  rl:SetText("Drain Soul macro rank")
-  y = y - 16
-  Dropdown(150, x, y, function()
-    return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest you know" } }
+  DropRow("Drain Soul rank", 130, function()
+    return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest" } }
   end, function() return db.drainRank end, function(v)
     db.drainRank = v
     Safe(UpdateMacroIcons)
   end)
-  y = y - 36
-  Section("Stones  |cff888888(use one, or create it when you have none)|r")
+  Gap()
+
+  Section("Stones")
+  Hint("Uses the stone you have, or creates one when you have none.")
+  DragRow({ ACTIONS[3], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
   local function StoneChanged()
     UpdateStoneButtons()
     Safe(UpdateMacroIcons)
@@ -1054,43 +1073,43 @@ local function BuildPanel()
   for _, s in ipairs(STONE_BUTTONS) do
     Box(s.label .. " button", s.key, "Turn off and the " .. s.label .. " button does nothing.", nil, StoneChanged)
   end
-  DragRow(STONE_ACTIONS)
-  local col1Y = y
+  Gap()
 
-  -- Column 2: summons and alerts
-  x, y = 290, -36
-  Section("Summon buttons")
+  Section("Summon demons")
+  Hint("One button per demon.")
+  DragRow(SUMMON_ACTIONS)
   Box("Fel Domination first", "felDom", "When you know Fel Domination, each summon button casts it first "
     .. "(instant, off the global cooldown), so the demon comes in fast.", nil, function() Safe(UpdateMacroIcons) end)
   Box("Then Soul Link", "summonSoulLink", "Once the demon is out and Soul Link is missing, the same summon button "
     .. "casts Soul Link on your next press (its icon turns into Soul Link). Addons can't cast it for you on their own.", nil,
     function() Safe(UpdateMacroIcons) end)
-  DragRow(SUMMON_ACTIONS)
-  y = y - 4
-  Section("Alerts")
-  Box("Nightfall alert", "nightfall", "When Shadow Trance procs (your next Shadow Bolt is instant), "
-    .. "purple art shows at both sides of your character, like a mage's proc.", nil, UpdateNightfall)
-  Box("Sound", "nightfallSound", "Play the game's proc sound with the Nightfall alert.", 18)
-  -- The style picker, with a small live preview under it: a Noggenfogger skeleton seen from
-  -- behind, with the art around it, so the real art never covers the settings.
+  local col1Y = y
+
+  ---------------------------------------------------------------- Column 2: alerts
+  x, y = 290, -36
+  Section("Nightfall alert")
+  Hint("Purple proc art when Shadow Trance procs (your next Shadow Bolt is instant).")
+  Box("Show the alert", "nightfall", "Like a mage's proc, in warlock purple.", nil, UpdateNightfall)
+  Box("Sound", "nightfallSound", "Play the game's proc sound with the alert.", 18)
+  -- the style picker, with a live preview under it: your own character seen from behind,
+  -- with the art around it, so the real art never covers the settings
   local mini, MiniRefresh
-  Dropdown(150, x + 18, y, function()
+  DropRow("Style", 130, function()
     return { { "sides", "Both sides" }, { "top", "Across the top" }, { "both", "Sides and top" } }
   end, function() return db.nightfallStyle end, function(v)
     db.nightfallStyle = v
     Safe(UpdateNightfall)
     Safe(MiniRefresh)
   end)
-  y = y - 30
   mini = CreateFrame("Frame", nil, o)
-  mini:SetSize(170, 104)
-  mini:SetPoint("TOPLEFT", x + 18, y)
+  mini:SetSize(COL_WIDTH, 110)
+  mini:SetPoint("TOPLEFT", x, y)
   do
     local bg = mini:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.45)
     local center = CreateFrame("Frame", nil, mini)
-    center:SetSize(64, 64)
+    center:SetSize(68, 68)
     center:SetPoint("BOTTOM", 0, 6)
     local model = CreateFrame("PlayerModel", nil, mini)
     model:SetAllPoints(center)
@@ -1105,10 +1124,10 @@ local function BuildPanel()
       t:SetTexture(NIGHTFALL_ART)
       return t
     end
-    mini.left = Art(32, 64, "RIGHT", center, "LEFT")
-    mini.right = Art(32, 64, "LEFT", center, "RIGHT")
+    mini.left = Art(34, 68, "RIGHT", center, "LEFT")
+    mini.right = Art(34, 68, "LEFT", center, "RIGHT")
     mini.right:SetTexCoord(1, 0, 0, 1)
-    mini.top = Art(64, 32, "BOTTOM", center, "TOP")
+    mini.top = Art(68, 34, "BOTTOM", center, "TOP")
     mini.top:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
     local pulse = glow:CreateAnimationGroup()
     pulse:SetLooping("BOUNCE")
@@ -1125,29 +1144,30 @@ local function BuildPanel()
     mini.left:SetShown(sides)
     mini.right:SetShown(sides)
     mini.top:SetShown(top)
-    -- a Noggenfogger skeleton (model 7550), turned to face away as you see your character
-    -- in game; your own character if that model can't load
+    -- your own character, turned to face away (as you see it in game)
     local m = mini.model
     m:ClearModel()
-    if not pcall(m.SetDisplayInfo, m, 7550) then m:SetUnit("player") end
+    m:SetUnit("player")
     m:SetFacing(math.pi)
     m:SetPortraitZoom(0)
     m:SetCamDistanceScale(1.1)
   end
   refreshers[#refreshers + 1] = MiniRefresh
   mini:SetScript("OnEnter", function(self)
-    Tip(self, "Nightfall preview", "How the alert looks around your character. The real one shows when Shadow Trance procs.")
+    Tip(self, "Preview", "How the alert looks around your character. The real one shows when Shadow Trance procs.")
   end)
   mini:SetScript("OnLeave", GameTooltip_Hide)
   mini:EnableMouse(true)
-  y = y - 110
-  Box("Soulstone tracker", "ssTracker", "After you soulstone someone: their name and the 30 minutes left, "
-    .. "on the Soulstone bar in the tracker.", nil, RemindRefresh)
-  Box("Announce summons", "summonAnnounce", "When you press Ritual of Summoning on your bar, one party or raid "
-    .. "line. Off unless you turn it on.")
+  y = y - 120
+  Gap()
+
+  Section("Summoning a player")
+  Hint("Ritual of Summoning pressed from your bar.")
+  Box("Announce in party or raid", "summonAnnounce", "One line in party or raid chat when you press Ritual of Summoning. "
+    .. "Off unless you turn it on.")
   do -- your own message; {target} becomes the name, empty uses the default (shown grayed)
     local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
-    e:SetSize(250, 20)
+    e:SetSize(COL_WIDTH - 24, 20)
     e:SetPoint("TOPLEFT", x + 24, y)
     e:SetAutoFocus(false)
     e:SetMaxLetters(200)
@@ -1175,21 +1195,34 @@ local function BuildPanel()
     end)
     e:SetScript("OnLeave", GameTooltip_Hide)
     refreshers[#refreshers + 1] = function() e:SetText(db.summonMsg or "") ShowPlaceholder() end
-    y = y - 26
+    y = y - 22
+    local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h:SetPoint("TOPLEFT", x + 26, y)
+    h:SetText("{target} becomes their name. Empty: the default.")
+    y = y - 16
   end
   local col2Y = y
 
-  -- Column 3: reminders
+  ---------------------------------------------------------------- Column 3: tracker
   x, y = 560, -36
-  Section("Tracker  |cff888888(bars: purple up, yellow ready, red missing)|r")
-  Box("Show tracker", "reminders", "A small stack of bars for the things you turn on below: time left when it's up, red when it's missing.", nil, RemindRefresh)
-  Box("Only show what needs attention", "trackAttention", "On: a bar only pops up when something is missing (red) or ready to use (yellow). Off: every bar stays up, with time left on the purple ones.", 18, RemindRefresh)
+  Section("Tracker")
+  Hint("Small bars on screen: red when missing, yellow when ready to use.")
+  Box("Show the tracker", "reminders", "A small stack of bars for the things you turn on below.", nil, RemindRefresh)
+  Box("Only show what needs attention", "trackAttention", "On: a bar only pops up when something is missing (red) "
+    .. "or ready to use (yellow). Off: every bar stays up, with time left on the purple ones.", 18, RemindRefresh)
+  Box("Lock in place", "remindLocked", "Unlocked: drag the tracker to move it. Every bar you turned on shows "
+    .. "while this window is open so you can place it.", 18, RemindRefresh)
+  Gap()
+  Section("Bars")
   for _, r in ipairs(REMINDERS) do
-    Box(r.label, r.key, nil, 18, RemindRefresh)
-    if r.key == "rShards" then
+    Box(r.label, r.key, nil, nil, RemindRefresh)
+    if r.key == "rSoulstone" then
+      Box("Who has it, and time left", "ssTracker", "After you soulstone someone, the bar shows their name and the "
+        .. "30 minutes counting down.", 18, RemindRefresh)
+    elseif r.key == "rShards" then
       local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      t:SetPoint("TOPLEFT", x + 46, y - 4)
-      t:SetText("when fewer than")
+      t:SetPoint("TOPLEFT", x + 28, y - 4)
+      t:SetText("Red when fewer than")
       local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
       e:SetSize(32, 18)
       e:SetPoint("TOPLEFT", x + 150, y)
@@ -1208,13 +1241,15 @@ local function BuildPanel()
       y = y - 22
     end
   end
-  Box("Lock in place", "remindLocked", "Unlocked: drag the tracker to move it. Every bar you turned on shows while this window is open so you can place it.",
-    nil, RemindRefresh)
   local col2Y = math.min(col2Y, y)
 
   -- Full width: Pet buttons. Rows = buttons (drag icon), columns = demons.
-  x, y = 14, math.min(col1Y, col2Y) - 10
-  Section("Pet buttons  |cff888888(drag one to your bar, then pick what it does for each demon)|r", 790)
+  x, y = 14, math.min(col1Y, col2Y) - 14
+  Section("Pet buttons", 796)
+  local ph = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  ph:SetPoint("TOPLEFT", x + 2, y)
+  ph:SetText("Drag a button to your bar, then pick what it does for each demon. It follows the demon you have out.")
+  y = y - 22
   local COL_W, LEFT = 150, 70
   for c, family in ipairs(PET_FAMILIES) do
     local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
