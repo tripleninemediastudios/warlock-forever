@@ -1,7 +1,8 @@
 ## Interface: 16001, 11509, 11508
 ## Title: Warlock Forever (working name)
-## Notes: Warlock helpers: keeps Soul Shards in your soul bag, one-button Soulstone, a pet bar that follows your demon.
+## Notes: Warlock helpers: Soul Shards that never overflow, one-button stones and summons, pet buttons that follow your demon, Nightfall alert and a clean buff tracker.
 ## Version: @project-version@
+## IconTexture: Interface\Icons\INV_Misc_Gem_Amethyst_02
 ## SavedVariables: WarlockForeverDB
 
 WarlockForever.lua

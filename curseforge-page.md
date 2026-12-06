@@ -1,0 +1,53 @@
+# CurseForge listing: Warlock Forever (working name)
+
+**Name:** Warlock Forever (final name still to be chosen)
+**Summary (one line):** Warlock helpers for WoW Forever: Soul Shards that never overflow, one-button stones and summons, pet buttons that follow your demon, a Nightfall alert and a clean buff tracker.
+**Category:** Class: Warlock (secondary: Buffs & Debuffs)
+**Game versions:** Classic / WoW Forever (Interface 16001)
+**License:** MIT
+
+---
+
+## Description (paste into the project page)
+
+**Warlock Forever** is a small set of helpers for warlocks, made for WoW Forever and Classic. It stays out of your way: nothing shows on screen unless it needs you, it never changes your key bindings, and every feature can be turned off.
+
+### Soul Shards that never overflow
+
+Cast Drain Soul from your action bar with your soul bag full, and the Soul Shard in the soul bag's last slot is deleted in the same press, so the new shard has room instead of landing in your other bags. It only ever deletes Soul Shards, and only from your soul bag.
+
+### Buttons you drag to your own bars
+
+Open the settings (`/wlf`) and drag any of these onto an action bar, like a spell from the spellbook. No key bindings are changed and no bars are added. The buttons show their real icons and no name text.
+
+| Button | What it does |
+|---|---|
+| **Drain Soul** | Drain Soul at the rank you pick (1-4 or highest), with Shard Trim in the same press |
+| **Soulstone / Healthstone / Spellstone / Firestone** | Uses the one you have (Spellstone and Firestone get equipped first), or creates your best rank when you have none |
+| **Summon Imp / Voidwalker / Succubus / Felhunter** | Casts Fel Domination first when you know it (optional). Once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional) |
+| **Pet 1-4** | Pick an ability or pet command per demon for each button. The button does the right one for the demon you have out |
+
+### Tracker
+
+A small stack of bars, shown only when something needs your attention: red when it's missing, yellow when it's ready to use. Turn on "show everything" to keep every bar up with its time left.
+
+Demon Armor, your demon, Soul Link, weapon oil or stone, Soulstone (who has it and the time left), Healthstone, Soul Shards (below a number you choose), Infernal Stones, Demonic Figurines. Each one can be turned off.
+
+### Nightfall alert
+
+When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purple proc art shows at both sides of your character, like a mage's proc, with an optional sound.
+
+### Summon announce
+
+Optional (off by default): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
+
+### Commands
+
+- `/wlf`: open the settings
+- `/wlf trim`: Shard Trim on or off
+- `/wlf quiet`: Shard Trim chat line on or off
+- `/wlf help`: status and help
+
+### Fair play
+
+Every action happens from your own key press, one action per press, as Blizzard's add-on policy requires. The addon never casts anything on its own.

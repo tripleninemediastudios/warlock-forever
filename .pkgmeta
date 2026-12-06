@@ -3,6 +3,7 @@ package-as: WarlockForever
 ignore:
   - README.md
   - dev-install.cmd
+  - curseforge-page.md
   - Bindings.xml
 
 manual-changelog:
