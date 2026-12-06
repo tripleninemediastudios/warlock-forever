@@ -16,3 +16,4 @@
 - Soulstone tracker: who has your soulstone and the time left (optional).
 - Optional party/raid line when you press Ritual of Summoning (off by default).
 - Settings window in three columns.
+- Tracker window: reminders and the soulstone line are now a stack of bars (purple up with time left, yellow ready, red missing), each optional; only-show-problems option.

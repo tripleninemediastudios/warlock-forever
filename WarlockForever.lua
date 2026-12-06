@@ -274,78 +274,13 @@ if UseAction then
 end
 
 ---------------------------------------------------------------------------
--- 2e. Soulstone tracker: who has your soulstone and how long it lasts (30 min),
--- started from your own Soulstone cast. Optional; shows under the reminders.
+-- 2e. Soulstone tracker data: who has your soulstone and until when (30 min),
+-- learned from your own Soulstone cast. Shown as the Soulstone bar in the tracker.
 ---------------------------------------------------------------------------
 local SOULSTONE_USE = { [20707] = true, [20762] = true, [20763] = true, [20764] = true, [20765] = true }
 local SOULSTONE_TIME = 30 * 60
-local ssTrack = CreateFrame("Frame", nil, UIParent)
-ssTrack:SetSize(160, 24)
-ssTrack:Hide()
-ssTrack.icon = ssTrack:CreateTexture(nil, "ARTWORK")
-ssTrack.icon:SetSize(22, 22)
-ssTrack.icon:SetPoint("LEFT")
-ssTrack.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-ssTrack.text = ssTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-ssTrack.text:SetPoint("LEFT", ssTrack.icon, "RIGHT", 6, 0)
-ssTrack.left = 0
--- Its own spot: drag it anywhere while the reminders are unlocked (same lock as them).
-ssTrack:SetMovable(true)
-ssTrack:SetClampedToScreen(true)
-ssTrack:RegisterForDrag("LeftButton")
-ssTrack:SetScript("OnDragStart", Guard("soulstone tracker", function(self)
-  if db and not db.remindLocked then self:StartMoving() end
-end))
-ssTrack:SetScript("OnDragStop", Guard("soulstone tracker", function(self)
-  self:StopMovingOrSizing()
-  local point, _, rel, x, y = self:GetPoint()
-  db.ssPos = { point, rel, x, y }
-end))
-ssTrack:SetScript("OnEnter", Guard("soulstone tracker", function(self)
-  if db.remindLocked then return end
-  GameTooltip:SetOwner(self, "ANCHOR_TOP")
-  GameTooltip:SetText("Soulstone tracker")
-  GameTooltip:AddLine("Drag to move. Lock it with the reminders in /wlf settings.", 1, 1, 1, true)
-  GameTooltip:Show()
-end))
-ssTrack:SetScript("OnLeave", GameTooltip_Hide)
-local function PlaceSoulstoneTrack(anchor)
-  ssTrack:ClearAllPoints()
-  local p = db and db.ssPos
-  if p then
-    ssTrack:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-  else
-    ssTrack:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8) -- default: under the reminders
-  end
-  ssTrack:EnableMouse(not (db and db.remindLocked))
-end
-ssTrack:SetScript("OnUpdate", Guard("soulstone tracker", function(self, elapsed)
-  self.tick = (self.tick or 0) + elapsed
-  if self.tick < 1 then return end -- once a second is plenty
-  self.tick = 0
-  local left = db and db.ssUntil and (db.ssUntil - time()) or 0
-  if left <= 0 or not db.ssTracker then self:Hide() return end
-  self.text:SetText((db.ssName or "?") .. "  |cffbbbbbb" .. string.format("%d:%02d", left / 60, left % 60) .. "|r")
-end))
-
 local function StartSoulstoneTrack(name)
-  if not db then return end
-  db.ssName, db.ssUntil = name, time() + SOULSTONE_TIME
-  if db.ssTracker then
-    ssTrack.icon:SetTexture(GetItemIcon(16896))
-    ssTrack.tick = 1
-    ssTrack:Show()
-  end
-end
-
-local function ResumeSoulstoneTrack()
-  if db and db.ssTracker and db.ssUntil and db.ssUntil > time() then
-    ssTrack.icon:SetTexture(GetItemIcon(16896))
-    ssTrack.tick = 1
-    ssTrack:Show()
-  else
-    ssTrack:Hide()
-  end
+  if db then db.ssName, db.ssUntil = name, time() + SOULSTONE_TIME end
 end
 
 ---------------------------------------------------------------------------
@@ -482,35 +417,40 @@ local function UpdatePetBar()
 end
 
 ---------------------------------------------------------------------------
--- 4. Reminders: icons that show when something you'd want up is missing.
--- Each one can be turned on or off in the settings. Shift-drag to move.
+-- 4. Tracker window: a small stack of bars, like Simple Session Tracker's timer bars.
+-- Each row you turn on shows its state: purple with the time left when it's up,
+-- yellow when something is ready to use, red when it's missing. Drag to move (unlocked).
 ---------------------------------------------------------------------------
 local SpellName = (C_Spell and C_Spell.GetSpellName) or function(id) return (GetSpellInfo(id)) end
 
--- Player buff names. Returns nil when the game hides one (it does in some places):
--- then buff reminders stay quiet rather than guess.
+-- Your buffs by name: { exp = end time, dur = length } (parts the game hides are left out).
+-- Returns nil when a name is hidden (it is in some places): buff rows then stay quiet.
 local function PlayerBuffs()
-  local names = {}
+  local list = {}
   for i = 1, 40 do
-    local name
+    local name, dur, exp
     if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
       local ok, a = pcall(C_UnitAuras.GetBuffDataByIndex, "player", i)
       if not ok then return nil end
-      name = a and a.name
+      if a then name, dur, exp = a.name, a.duration, a.expirationTime end
     else
-      name = UnitBuff("player", i)
+      local _
+      name, _, _, _, dur, exp = UnitBuff("player", i)
     end
     if name == nil then break end
-    if issecretvalue and issecretvalue(name) then return nil end
-    names[name] = true
+    if Hidden(name) then return nil end
+    if Hidden(dur) then dur = nil end
+    if Hidden(exp) then exp = nil end
+    list[name] = { dur = dur, exp = exp }
   end
-  return names
+  return list
 end
 
+-- The first of these buffs you have (any rank: the name is the same), or nil.
 local function HasAny(buffs, ...)
   for i = 1, select("#", ...) do
     local n = SpellName((select(i, ...)))
-    if n and buffs[n] then return true end
+    if n and buffs[n] then return buffs[n] end
   end
 end
 
@@ -519,121 +459,217 @@ local function ItemReady(id)
   return start == 0
 end
 
--- Icons come from the game itself (the real spell and item icons).
-local function SpellIcon(id) return function() return GetSpellTexture(id) end end
+local function Clock(sec)
+  sec = math.max(0, math.floor(sec))
+  if sec >= 3600 then return string.format("%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60) end
+  return string.format("%d:%02d", sec / 60, sec % 60)
+end
+
+-- A timed buff: fill and time left, or a full bar when the game hides its timer.
+local function Timed(aura)
+  if aura.exp and aura.dur and aura.dur > 0 and aura.exp > 0 then
+    local left = aura.exp - GetTime()
+    return "ok", left / aura.dur, Clock(left)
+  end
+  return "ok", 1, "On"
+end
+
+local function SoulBagSlots()
+  local slots = 0
+  for bag = FIRST_BAG, LAST_BAG do
+    local soul = IsSoulBag(bag)
+    if soul then slots = slots + C.GetContainerNumSlots(bag) end
+  end
+  return slots
+end
+
+-- Each row: eval(buffs) returns status ("ok" / "warn" / "bad"), fill (0-1), right-hand text,
+-- or nothing to hide the row (e.g. a spell you don't know yet).
+local weaponMax = 30 * 60
 local REMINDERS = {
   { key = "rArmor", label = "Demon Armor",
     icon = function() return GetSpellTexture(Known(706) and 706 or 687) end,
-    check = function(b) return b and (Known(687) or Known(706)) and not HasAny(b, 687, 706) end },
-  { key = "rPet", label = "No demon out", icon = SpellIcon(688),
-    check = function(b)
-      return b and Known(688) and not UnitExists("pet") and not IsMounted()
-        and not HasAny(b, 18789, 18790, 18791, 18792) -- Demonic Sacrifice buffs: no pet on purpose
+    eval = function(b)
+      if not b or not (Known(687) or Known(706)) then return end
+      local a = HasAny(b, 706, 687)
+      if a then return Timed(a) end
+      return "bad", 1, "Missing"
     end },
-  { key = "rSoulLink", label = "Soul Link", icon = SpellIcon(19028),
-    check = function(b) return b and Known(19028) and UnitExists("pet") and not UnitIsDead("pet") and not HasAny(b, 19028) end },
-  { key = "rWeapon", label = "Weapon oil or stone",
-    icon = function() return GetItemIcon(20749) or GetInventoryItemTexture("player", 16) end,
-    check = function()
-      return GetInventoryItemID("player", 16) and not GetWeaponEnchantInfo()
+  { key = "rPet", label = "Demon", icon = function() return GetSpellTexture(688) end,
+    eval = function(b)
+      if not b or not Known(688) then return end
+      if UnitExists("pet") and not UnitIsDead("pet") then return "ok", 1, UnitCreatureFamily("pet") or "Out" end
+      if IsMounted() or HasAny(b, 18789, 18790, 18791, 18792) then return end -- no pet on purpose
+      return "bad", 1, "None out"
+    end },
+  { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
+    eval = function(b)
+      if not b or not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
+      if HasAny(b, 19028) then return "ok", 1, "On" end
+      return "bad", 1, "Missing"
+    end },
+  { key = "rWeapon", label = "Weapon oil / stone",
+    icon = function() return GetInventoryItemTexture("player", 16) or GetItemIcon(20749) end,
+    eval = function()
+      if not GetInventoryItemID("player", 16) then return end
+      local ok, has, ms = pcall(GetWeaponEnchantInfo)
+      if not ok or Hidden(has) then return end
+      if has then
+        local left = (not Hidden(ms) and ms or 0) / 1000
+        weaponMax = math.max(weaponMax, left)
+        return "ok", left / weaponMax, Clock(left)
+      end
+      return "bad", 1, "Missing"
     end },
   { key = "rSoulstone", label = "Soulstone", icon = function() return GetItemIcon(16896) end,
-    check = function()
-      for _, s in ipairs(SOULSTONES) do
-        if GetItemCount(s[1]) > 0 then return ItemReady(s[1]) end
+    eval = function()
+      local left = db.ssUntil and db.ssUntil - time() or 0
+      if left > 0 and db.ssTracker then
+        return "ok", left / SOULSTONE_TIME, Clock(left), "Soulstone: " .. (db.ssName or "?")
       end
       for _, s in ipairs(SOULSTONES) do
-        if Known(s[2]) then return GetItemCount(SHARD_ID) > 0 and ItemReady(s[1]) end
+        if GetItemCount(s[1]) > 0 then
+          if ItemReady(s[1]) then return "warn", 1, "Ready" end
+          return
+        end
+      end
+      for _, s in ipairs(SOULSTONES) do
+        if Known(s[2]) then
+          if GetItemCount(SHARD_ID) > 0 and ItemReady(s[1]) then return "warn", 1, "Make one" end
+          return
+        end
       end
     end },
-  { key = "rShards", label = "Soul Shards low", icon = function() return GetItemIcon(SHARD_ID) end,
-    check = function() return Known(1120) and GetItemCount(SHARD_ID) < (db.shardMin or 5) end },
-  { key = "rInfernal", label = "No Infernal Stone", icon = function() return GetItemIcon(5565) end,
-    check = function() return Known(1122) and GetItemCount(5565) == 0 end },
-  { key = "rFigurine", label = "No Demonic Figurine", icon = function() return GetItemIcon(16583) end,
-    check = function() return Known(18540) and GetItemCount(16583) == 0 end },
+  { key = "rHealthstone", label = "Healthstone", icon = function() return GetItemIcon(5509) end,
+    eval = function()
+      local known
+      for _, r in ipairs(STONE_BUTTONS[1].ranks) do
+        for k = 2, #r do if GetItemCount(r[k]) > 0 then return "ok", 1, "Have one" end end
+        known = known or Known(r[1])
+      end
+      if known then return "bad", 1, "None" end
+    end },
+  { key = "rShards", label = "Soul Shards", icon = function() return GetItemIcon(SHARD_ID) end,
+    eval = function()
+      if not Known(1120) then return end
+      local n = GetItemCount(SHARD_ID)
+      local cap = math.max(SoulBagSlots(), n, 1)
+      return n < (db.shardMin or 5) and "bad" or "ok", n / cap, n .. " / " .. cap
+    end },
+  { key = "rInfernal", label = "Infernal Stones", icon = function() return GetItemIcon(5565) end,
+    eval = function()
+      if not Known(1122) then return end
+      local n = GetItemCount(5565)
+      return n > 0 and "ok" or "bad", 1, tostring(n)
+    end },
+  { key = "rFigurine", label = "Demonic Figurines", icon = function() return GetItemIcon(16583) end,
+    eval = function()
+      if not Known(18540) then return end
+      local n = GetItemCount(16583)
+      return n > 0 and "ok" or "bad", 1, tostring(n)
+    end },
 }
 for _, r in ipairs(REMINDERS) do defaults[r.key] = true end
 defaults.reminders = true
-defaults.remindLocked = false -- unlocked at first so you can drag them where you want
+defaults.remindLocked = false -- unlocked at first so you can drag it where you want
+defaults.trackProblemsOnly = false
 
-local ICON, SPACE = 36, 6
-local remind = CreateFrame("Frame", "WarlockForeverReminders", UIParent)
-remind:SetSize(ICON, ICON)
+local COLORS = {
+  ok = { 0.58, 0.40, 0.85 },   -- warlock purple
+  warn = { 0.95, 0.75, 0.20 }, -- ready to use
+  bad = { 0.85, 0.20, 0.20 },  -- missing
+}
+local ROW_W, ROW_H, ROW_GAP = 210, 20, 2
+
+local remind = CreateFrame("Frame", "WarlockForeverTracker", UIParent)
+remind:SetSize(ROW_W, ROW_H)
 remind:SetPoint("CENTER", 0, 120)
 remind:SetMovable(true)
 remind:SetClampedToScreen(true)
-remind.icons = {}
--- Shown only while the settings window is open and the reminders are unlocked.
+remind:RegisterForDrag("LeftButton")
+remind:SetScript("OnDragStart", function(self) if db and not db.remindLocked then self:StartMoving() end end)
+remind:SetScript("OnDragStop", function(self)
+  self:StopMovingOrSizing()
+  local point, _, rel, x, y = self:GetPoint()
+  db.remindPos = { point, rel, x, y }
+end)
+remind:SetScript("OnEnter", function(self)
+  if db.remindLocked then return end
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:SetText("Warlock Forever tracker")
+  GameTooltip:AddLine("Drag to move. Lock it in /wlf settings.", 1, 1, 1, true)
+  GameTooltip:Show()
+end)
+remind:SetScript("OnLeave", GameTooltip_Hide)
+remind.rows = {}
+-- shown only while the settings window is open and the tracker is unlocked
 remind.hint = remind:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 remind.hint:SetPoint("BOTTOM", remind, "TOP", 0, 4)
 remind.hint:SetText("Drag to move")
 
-local function SaveRemindPos()
-  remind:StopMovingOrSizing()
-  local point, _, rel, x, y = remind:GetPoint()
-  db.remindPos = { point, rel, x, y }
-end
-
-local function RemindIcon(i)
-  local f = remind.icons[i]
+local function TrackRow(i)
+  local f = remind.rows[i]
   if f then return f end
   f = CreateFrame("Frame", nil, remind)
-  f:SetSize(ICON, ICON)
-  f.border = f:CreateTexture(nil, "BACKGROUND")
-  f.border:SetPoint("TOPLEFT", -1, 1)
-  f.border:SetPoint("BOTTOMRIGHT", 1, -1)
-  f.border:SetColorTexture(0, 0, 0, 1)
-  f.tex = f:CreateTexture(nil, "ARTWORK")
-  f.tex:SetAllPoints()
-  f.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function() if not db.remindLocked then remind:StartMoving() end end)
-  f:SetScript("OnDragStop", SaveRemindPos)
-  f:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(self.label or "")
-    GameTooltip:AddLine("Missing. Drag to move; lock them in /wlf settings.", 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  f:SetScript("OnLeave", GameTooltip_Hide)
-  GuardScripts(f, "reminders")
-  remind.icons[i] = f
+  f:SetSize(ROW_W, ROW_H)
+  f:SetPoint("TOPLEFT", 0, -(i - 1) * (ROW_H + ROW_GAP))
+  local bg = f:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0.05, 0.05, 0.06, 0.8)
+  f.icon = f:CreateTexture(nil, "ARTWORK")
+  f.icon:SetSize(ROW_H, ROW_H)
+  f.icon:SetPoint("LEFT")
+  f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  f.fill = f:CreateTexture(nil, "BORDER")
+  f.fill:SetPoint("TOPLEFT", ROW_H, 0)
+  f.fill:SetPoint("BOTTOMLEFT", ROW_H, 0)
+  f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.label:SetPoint("LEFT", f.icon, "RIGHT", 5, 0)
+  f.label:SetPoint("RIGHT", -52, 0)
+  f.label:SetJustifyH("LEFT")
+  f.label:SetWordWrap(false)
+  f.time = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.time:SetPoint("RIGHT", -5, 0)
+  remind.rows[i] = f
   return f
 end
 
--- preview: show every turned-on reminder (while the settings window is open,
--- so you can place them even when nothing is missing)
+local timedShown = false -- a row with a countdown is up: tick it every second
 local function UpdateReminders()
-  local preview = remind.preview
   if not db then return end
-  local shown = {}
+  local preview = remind.preview
+  local shown = 0
+  timedShown = false
   if db.reminders and (preview or (not UnitIsDeadOrGhost("player") and not UnitOnTaxi("player"))) then
     local buffs = PlayerBuffs()
     for _, r in ipairs(REMINDERS) do
       if db[r.key] then
-        local ok, missing = pcall(r.check, buffs)
-        if preview or (ok and missing) then shown[#shown + 1] = r end
+        local ok, status, fill, right, label = pcall(r.eval, buffs)
+        if ok and status and not (db.trackProblemsOnly and status == "ok" and not preview) then
+          shown = shown + 1
+          local f = TrackRow(shown)
+          local c = COLORS[status] or COLORS.ok
+          local iok, icon = pcall(r.icon)
+          f.icon:SetTexture(iok and icon or 134400) -- 134400: the question-mark icon
+          f.fill:SetColorTexture(c[1], c[2], c[3], status == "ok" and 0.55 or 0.45)
+          f.fill:SetWidth(math.max(1, (ROW_W - ROW_H) * math.min(1, math.max(0, fill or 1))))
+          f.label:SetText(label or r.label)
+          f.time:SetText(right or "")
+          f:Show()
+          if right and right:find(":") then timedShown = true end
+        end
       end
     end
   end
+  for i = shown + 1, #remind.rows do remind.rows[i]:Hide() end
   local unlocked = not db.remindLocked
-  for i, r in ipairs(shown) do
-    local f = RemindIcon(i)
-    f:ClearAllPoints()
-    f:SetPoint("LEFT", (i - 1) * (ICON + SPACE), 0)
-    local ok, icon = pcall(r.icon)
-    f.tex:SetTexture(ok and icon or 134400) -- 134400: the question-mark icon
-    f.label = r.label
-    f:EnableMouse(unlocked)
-    f:Show()
-  end
-  for i = #shown + 1, #remind.icons do remind.icons[i]:Hide() end
+  remind:EnableMouse(unlocked)
   remind.hint:SetShown(preview and unlocked)
-  remind:SetWidth(math.max(ICON, #shown * (ICON + SPACE) - SPACE))
+  remind:SetHeight(math.max(ROW_H, shown * (ROW_H + ROW_GAP) - ROW_GAP))
   remind:SetFrameStrata(preview and "FULLSCREEN_DIALOG" or "MEDIUM")
-  remind:SetShown(#shown > 0)
+  remind:SetShown(shown > 0)
 end
+
 
 ---------------------------------------------------------------------------
 -- Draggable actions: the settings window makes a character macro that clicks our
@@ -885,7 +921,6 @@ local function BuildPanel()
   -- shows so you can drag them into place.
   local function RemindRefresh()
     remind.preview = o:IsShown() and not db.remindLocked
-    ssTrack:EnableMouse(not db.remindLocked)
     UpdateReminders()
   end
 
@@ -937,15 +972,16 @@ local function BuildPanel()
     .. "purple art shows at both sides of your character, like a mage's proc.", nil, UpdateNightfall)
   Box("Sound", "nightfallSound", "Play the game's proc sound with the Nightfall alert.", 18)
   Box("Soulstone tracker", "ssTracker", "After you soulstone someone: their name and the 30 minutes left, "
-    .. "under the reminder icons.", nil, ResumeSoulstoneTrack)
+    .. "on the Soulstone bar in the tracker.", nil, RemindRefresh)
   Box("Announce summons", "summonAnnounce", "When you press Ritual of Summoning on your bar, one party or raid "
     .. "line: \"Summoning <target>, please click the portal.\" Off unless you turn it on.")
   local col2Y = y
 
   -- Column 3: reminders
   x, y = 560, -36
-  Section("Reminders  |cff888888(icons when something is missing)|r")
-  Box("Show reminders", "reminders", "Small icons on screen when something you'd want up is missing.", nil, RemindRefresh)
+  Section("Tracker  |cff888888(bars: purple up, yellow ready, red missing)|r")
+  Box("Show tracker", "reminders", "A small stack of bars for the things you turn on below: time left when it's up, red when it's missing.", nil, RemindRefresh)
+  Box("Only show what needs attention", "trackProblemsOnly", "Hide bars that are fine; show only yellow and red ones.", 18, RemindRefresh)
   for _, r in ipairs(REMINDERS) do
     Box(r.label, r.key, nil, 18, RemindRefresh)
     if r.key == "rShards" then
@@ -970,7 +1006,7 @@ local function BuildPanel()
       y = y - 22
     end
   end
-  Box("Lock in place", "remindLocked", "Unlocked: drag the icons to move them. All of them show while this window is open so you can place them.",
+  Box("Lock in place", "remindLocked", "Unlocked: drag the tracker to move it. Every bar you turned on shows while this window is open so you can place it.",
     nil, RemindRefresh)
   local col2Y = math.min(col2Y, y)
 
@@ -1045,7 +1081,6 @@ local function RefreshAll()
   Safe(UpdateSoulstone)
   UpdateStoneButtons()
   Safe(UpdateNightfall)
-  Safe(ResumeSoulstoneTrack)
   Safe(UpdatePetBar)
   Safe(UpdateMacroIcons)
   Safe(UpdateReminders)
@@ -1062,8 +1097,13 @@ local function QueueReminders()
   end)
 end
 
--- Weapon oils and soulstone cooldowns run out without an event: check every few seconds.
-C_Timer.NewTicker(5, QueueReminders)
+-- Countdowns tick once a second while a timed bar is up; otherwise a check every 5 seconds
+-- catches things that change without an event (weapon oils, soulstone cooldowns).
+local trackTicks = 0
+C_Timer.NewTicker(1, function()
+  trackTicks = trackTicks + 1
+  if timedShown or trackTicks % 5 == 0 then QueueReminders() end
+end)
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
@@ -1079,7 +1119,6 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
     end
-    PlaceSoulstoneTrack(remind)
     self:UnregisterEvent("ADDON_LOADED")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
@@ -1122,6 +1161,7 @@ casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4
     local spellID = a3 -- SUCCEEDED: unit, castGUID, spellID
     if not Hidden(spellID) and SOULSTONE_USE[spellID] then
       StartSoulstoneTrack(self.pending)
+      QueueReminders()
       self.pending = nil
     end
   end
