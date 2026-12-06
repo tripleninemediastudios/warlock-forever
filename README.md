@@ -36,3 +36,12 @@ The settings window (`/wlf`, a small window like Simple Session Tracker's) has i
 
 ## Dev
 `dev-install.cmd` copies the addon into the game's AddOns folder; then `/reload`. A `.toc` change needs a full restart.
+
+## Guidelines (how this addon is built)
+Modeled on Simple Session Tracker, adjusted to what a warlock needs first and foremost.
+- **Performance:** event driven; batch bursts of events; no per-frame work unless something is on screen and needs it (then throttled, e.g. once a second); nothing runs for features that are off.
+- **Not intrusive:** nothing new on screen unless it needs you; no key bindings or extra bars; macros only when you drag one out; chat only from your own key press.
+- **Everything optional:** every feature has a toggle in /wlf.
+- **Quiet errors:** wrapped scripts, no popups, at most 3 short chat lines a session, details saved for debugging.
+- **Look:** SST's flat dark own-window settings style; game icons, clean bars.
+- **Safe:** follows Blizzard's add-on policy (one action per key press, no automation); only ever deletes Soul Shards, only from the soul bag.
