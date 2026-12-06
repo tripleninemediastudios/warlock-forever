@@ -263,21 +263,25 @@ local function ItemReady(id)
   return start == 0
 end
 
+-- Icons come from the game itself (the real spell and item icons).
+local function SpellIcon(id) return function() return GetSpellTexture(id) end end
 local REMINDERS = {
-  { key = "rArmor", label = "Demon Armor", icon = "Spell_Shadow_RagingScream",
+  { key = "rArmor", label = "Demon Armor",
+    icon = function() return GetSpellTexture(Known(706) and 706 or 687) end,
     check = function(b) return b and (Known(687) or Known(706)) and not HasAny(b, 687, 706) end },
-  { key = "rPet", label = "Demon", icon = "Spell_Shadow_SummonImp",
+  { key = "rPet", label = "No demon out", icon = SpellIcon(688),
     check = function(b)
       return b and Known(688) and not UnitExists("pet") and not IsMounted()
         and not HasAny(b, 18789, 18790, 18791, 18792) -- Demonic Sacrifice buffs: no pet on purpose
     end },
-  { key = "rSoulLink", label = "Soul Link", icon = "Spell_Shadow_GatherShadows",
+  { key = "rSoulLink", label = "Soul Link", icon = SpellIcon(19028),
     check = function(b) return b and Known(19028) and UnitExists("pet") and not UnitIsDead("pet") and not HasAny(b, 19028) end },
-  { key = "rWeapon", label = "Weapon", icon = "INV_Stone_02",
+  { key = "rWeapon", label = "Weapon oil or stone",
+    icon = function() return GetItemIcon(20749) or GetInventoryItemTexture("player", 16) end,
     check = function()
       return GetInventoryItemID("player", 16) and not GetWeaponEnchantInfo()
     end },
-  { key = "rSoulstone", label = "Soulstone", icon = "Spell_Shadow_SoulGem",
+  { key = "rSoulstone", label = "Soulstone", icon = function() return GetItemIcon(16896) end,
     check = function()
       for _, s in ipairs(SOULSTONES) do
         if GetItemCount(s[1]) > 0 then return ItemReady(s[1]) end
@@ -291,76 +295,79 @@ for _, r in ipairs(REMINDERS) do defaults[r.key] = true end
 defaults.reminders = true
 defaults.remindLocked = false -- unlocked at first so you can drag them where you want
 
+local ICON, SPACE = 36, 6
 local remind = CreateFrame("Frame", "WarlockForeverReminders", UIParent)
-remind:SetSize(1, 34)
+remind:SetSize(ICON, ICON)
 remind:SetPoint("CENTER", 0, 120)
 remind:SetMovable(true)
 remind:SetClampedToScreen(true)
-remind:RegisterForDrag("LeftButton")
-remind:SetScript("OnDragStart", function(self)
-  if db and not db.remindLocked then self:StartMoving() end
-end)
-remind:SetScript("OnDragStop", function(self)
-  self:StopMovingOrSizing()
-  local point, _, rel, x, y = self:GetPoint()
-  db.remindPos = { point, rel, x, y }
-end)
-remind:SetScript("OnEnter", function(self)
-  if db.remindLocked then return end
-  GameTooltip:SetOwner(self, "ANCHOR_TOP")
-  GameTooltip:SetText("Warlock Forever reminders")
-  GameTooltip:AddLine("Drag to move. Lock them in place in /wlf settings.", 1, 1, 1, true)
-  GameTooltip:Show()
-end)
-remind:SetScript("OnLeave", GameTooltip_Hide)
-remind.bg = remind:CreateTexture(nil, "BACKGROUND")
-remind.bg:SetPoint("TOPLEFT", -6, 22)
-remind.bg:SetPoint("BOTTOMRIGHT", 6, -18)
-remind.bg:SetColorTexture(0, 0, 0, 0.45)
+remind.icons = {}
+-- Shown only while the settings window is open and the reminders are unlocked.
 remind.hint = remind:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 remind.hint:SetPoint("BOTTOM", remind, "TOP", 0, 4)
 remind.hint:SetText("Drag to move")
-remind.icons = {}
 
--- preview: show every turned-on reminder (used while the settings window is open,
+local function SaveRemindPos()
+  remind:StopMovingOrSizing()
+  local point, _, rel, x, y = remind:GetPoint()
+  db.remindPos = { point, rel, x, y }
+end
+
+local function RemindIcon(i)
+  local f = remind.icons[i]
+  if f then return f end
+  f = CreateFrame("Frame", nil, remind)
+  f:SetSize(ICON, ICON)
+  f.border = f:CreateTexture(nil, "BACKGROUND")
+  f.border:SetPoint("TOPLEFT", -1, 1)
+  f.border:SetPoint("BOTTOMRIGHT", 1, -1)
+  f.border:SetColorTexture(0, 0, 0, 1)
+  f.tex = f:CreateTexture(nil, "ARTWORK")
+  f.tex:SetAllPoints()
+  f.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function() if not db.remindLocked then remind:StartMoving() end end)
+  f:SetScript("OnDragStop", SaveRemindPos)
+  f:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(self.label or "")
+    GameTooltip:AddLine("Missing. Drag to move; lock them in /wlf settings.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", GameTooltip_Hide)
+  remind.icons[i] = f
+  return f
+end
+
+-- preview: show every turned-on reminder (while the settings window is open,
 -- so you can place them even when nothing is missing)
 local function UpdateReminders()
   local preview = remind.preview
   if not db then return end
   local shown = {}
-  if db.reminders and (preview == true or (not UnitIsDeadOrGhost("player") and not UnitOnTaxi("player"))) then
+  if db.reminders and (preview or (not UnitIsDeadOrGhost("player") and not UnitOnTaxi("player"))) then
     local buffs = PlayerBuffs()
     for _, r in ipairs(REMINDERS) do
       if db[r.key] then
         local ok, missing = pcall(r.check, buffs)
-        if preview == true or (ok and missing) then shown[#shown + 1] = r end
+        if preview or (ok and missing) then shown[#shown + 1] = r end
       end
     end
   end
+  local unlocked = not db.remindLocked
   for i, r in ipairs(shown) do
-    local f = remind.icons[i]
-    if not f then
-      f = CreateFrame("Frame", nil, remind)
-      f:SetSize(34, 34)
-      f.tex = f:CreateTexture(nil, "ARTWORK")
-      f.tex:SetAllPoints()
-      f.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-      f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-      f.text:SetPoint("TOP", f, "BOTTOM", 0, -2)
-      remind.icons[i] = f
-    end
+    local f = RemindIcon(i)
     f:ClearAllPoints()
-    f:SetPoint("LEFT", (i - 1) * 46, 0)
-    f.tex:SetTexture("Interface\Icons\\" .. r.icon)
-    f.text:SetText(r.label)
+    f:SetPoint("LEFT", (i - 1) * (ICON + SPACE), 0)
+    local ok, icon = pcall(r.icon)
+    f.tex:SetTexture(ok and icon or 134400) -- 134400: the question-mark icon
+    f.label = r.label
+    f:EnableMouse(unlocked)
     f:Show()
   end
   for i = #shown + 1, #remind.icons do remind.icons[i]:Hide() end
-  local unlocked = not db.remindLocked
-  remind:EnableMouse(unlocked)
-  remind.bg:SetShown(unlocked)
-  remind.hint:SetShown(unlocked)
-  remind:SetWidth(math.max(80, #shown * 46 - 12))
+  remind.hint:SetShown(preview and unlocked)
+  remind:SetWidth(math.max(ICON, #shown * (ICON + SPACE) - SPACE))
   remind:SetFrameStrata(preview and "FULLSCREEN_DIALOG" or "MEDIUM")
   remind:SetShown(#shown > 0)
 end
