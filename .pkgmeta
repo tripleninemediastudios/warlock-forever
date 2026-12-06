@@ -1,0 +1,10 @@
+package-as: WarlockForever
+
+ignore:
+  - README.md
+  - dev-install.cmd
+  - Bindings.xml
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

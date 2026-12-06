@@ -37,6 +37,14 @@ The settings window (`/wlf`, a small window like Simple Session Tracker's) has i
 ## Dev
 `dev-install.cmd` copies the addon into the game's AddOns folder; then `/reload`. A `.toc` change needs a full restart.
 
+**Branches and releases (same process as Simple Session Tracker):**
+- `main`: released code only. Never commit to it directly.
+- `dev`: where all work happens. Every push builds a test zip (GitHub Actions, nothing uploaded).
+- `feature/<name>`: for a bigger change that should be tested on its own; branched off `dev`, merged back into `dev`.
+- `hotfix/<version>`: an urgent fix for a released version; branched off `main`, released, then `main` merged back into `dev`.
+- Changes go under `## Unreleased` in CHANGELOG.md as they are made.
+- Release only when Jack says he is happy: PR `dev` -> `main`, set the changelog heading to the version, merge, tag `vX.Y.Z` on main. The tag builds the zip and the GitHub release (and uploads to CurseForge once the project ID and CF_API_KEY are set). Versions bump the patch number (1.0.1, 1.0.2...).
+
 ## Guidelines (how this addon is built)
 Modeled on Simple Session Tracker, adjusted to what a warlock needs first and foremost.
 - **Performance:** event driven; batch bursts of events; no per-frame work unless something is on screen and needs it (then throttled, e.g. once a second); nothing runs for features that are off.
