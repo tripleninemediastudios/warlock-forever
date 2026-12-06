@@ -667,8 +667,19 @@ local function RefreshAll()
   Safe(UpdateReminders)
 end
 
+-- Many events can fire at once (auras especially): batch them into one check.
+local reminderQueued = false
+local function QueueReminders()
+  if reminderQueued or not (db and db.reminders) then return end
+  reminderQueued = true
+  C_Timer.After(0.2, function()
+    reminderQueued = false
+    Safe(UpdateReminders)
+  end)
+end
+
 -- Weapon oils and soulstone cooldowns run out without an event: check every few seconds.
-C_Timer.NewTicker(5, function() Safe(UpdateReminders) end)
+C_Timer.NewTicker(5, QueueReminders)
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
@@ -688,13 +699,17 @@ events:SetScript("OnEvent", function(self, event, arg1)
     Safe(BuildPanel)
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
-      "UNIT_AURA", "UNIT_INVENTORY_CHANGED", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+      "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
       self:RegisterEvent(e)
     end
+    self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
+    self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
     RefreshAll()
   elseif event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" then
-    if arg1 == "player" or arg1 == "pet" then Safe(UpdateReminders) end
+    QueueReminders()
   elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+    QueueReminders()
+  elseif false then
     Safe(UpdateReminders)
   elseif event == "BAG_UPDATE_DELAYED" then
     Safe(UpdateSoulstone)
@@ -703,6 +718,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
   else
+    self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
+    self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
     RefreshAll()
   end
 end)
