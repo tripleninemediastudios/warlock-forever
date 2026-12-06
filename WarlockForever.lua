@@ -5,7 +5,9 @@
 --    is full so the next Drain Soul shard lands there. The game blocks item deletes from
 --    macro /run scripts, so this runs from a button: /click WarlockForeverShardTrim.
 -- 2. Soulstone: one button that uses your soulstone, or creates one if you have none.
--- 3. Pet bar: 4 buttons whose abilities follow the demon you have out.
+--    Drain Soul from your action bars trims too, in the same press.
+-- 3. Pet bar: up to 6 buttons; you choose each one's ability per demon.
+-- 4. Reminders for missing buffs and stones (each one optional).
 
 local ADDON = ...
 local SHARD_ID = 6265
@@ -114,6 +116,20 @@ local trim = CreateFrame("Button", "WarlockForeverShardTrim", UIParent)
 trim:RegisterForClicks("AnyDown", "AnyUp")
 trim:SetScript("OnClick", function() Safe(TrimShards) end)
 
+-- Drain Soul from any action bar button (the spell itself or your own macro) also
+-- trims, in the same key press. The hook runs after the game's own UseAction.
+local DRAIN_SOUL = { [1120] = true, [8288] = true, [8289] = true, [11675] = true }
+local function IsDrainSoulAction(slot)
+  local kind, id = GetActionInfo(slot)
+  if kind == "macro" and GetMacroSpell then id = GetMacroSpell(id) kind = "spell" end
+  return kind == "spell" and DRAIN_SOUL[id]
+end
+if UseAction then
+  hooksecurefunc("UseAction", function(slot)
+    Safe(function() if IsDrainSoulAction(slot) then TrimShards() end end)
+  end)
+end
+
 ---------------------------------------------------------------------------
 -- 2. Soulstone: use it if you have one, otherwise create one.
 -- Secure button, so the switch between use and create happens out of combat.
@@ -149,19 +165,48 @@ local function UpdateSoulstone()
 end
 
 ---------------------------------------------------------------------------
--- 3. Pet bar: 4 buttons, abilities follow the demon you have out.
+-- 3. Pet bar: up to 6 buttons. You pick what each button does for each demon
+-- (Settings > Warlock Forever > Pet Bar); the bar switches with the demon you have out.
 ---------------------------------------------------------------------------
-local PET_SPELLS = {
+local PET_FAMILIES = { "Imp", "Voidwalker", "Succubus", "Felhunter" }
+local PET_ABILITIES = {
   Imp        = { "Firebolt", "Fire Shield", "Phase Shift", "Blood Pact" },
   Voidwalker = { "Torment", "Suffering", "Sacrifice", "Consume Shadows" },
   Succubus   = { "Seduction", "Lash of Pain", "Soothing Kiss", "Lesser Invisibility" },
   Felhunter  = { "Spell Lock", "Devour Magic", "Tainted Blood", "Paranoia" },
 }
-local PET_BUTTONS = 4
+-- Pet commands, as the pet bar names them (tokens with in-game text in _G).
+local PET_COMMANDS = { "PET_ACTION_ATTACK", "PET_ACTION_FOLLOW", "PET_ACTION_WAIT",
+  "PET_MODE_PASSIVE", "PET_MODE_DEFENSIVE", "PET_MODE_AGGRESSIVE" }
+local PET_BUTTONS = 6
 local SIZE, GAP = 36, 4
 
+local function ChoiceLabel(choice)
+  if not choice then return "(empty)" end
+  return _G[choice] or choice
+end
+
+-- Everything a button can be set to for one demon: (empty), its abilities, then commands.
+local function PetChoices(family)
+  local list = { false }
+  for _, s in ipairs(PET_ABILITIES[family]) do list[#list + 1] = s end
+  for _, c in ipairs(PET_COMMANDS) do list[#list + 1] = c end
+  return list
+end
+
+local function PetLayout(family)
+  db.petLayout = db.petLayout or {}
+  local layout = db.petLayout[family]
+  if not layout then
+    layout = {}
+    for i = 1, PET_BUTTONS do layout[i] = PET_ABILITIES[family][i] or false end
+    db.petLayout[family] = layout
+  end
+  return layout
+end
+
 local bar = CreateFrame("Frame", "WarlockForeverPetBar", UIParent)
-bar:SetSize(PET_BUTTONS * SIZE + (PET_BUTTONS - 1) * GAP, SIZE)
+bar:SetSize(SIZE, SIZE)
 bar:SetPoint("CENTER", 0, -180)
 bar:SetMovable(true)
 bar:SetClampedToScreen(true)
@@ -170,13 +215,12 @@ local petButtons = {}
 for i = 1, PET_BUTTONS do
   local b = CreateFrame("Button", "WarlockForeverPet" .. i, bar, "SecureActionButtonTemplate")
   b:SetSize(SIZE, SIZE)
-  b:SetPoint("LEFT", (i - 1) * (SIZE + GAP), 0)
   b:RegisterForClicks("AnyDown")
   b:RegisterForDrag("LeftButton")
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetAllPoints()
   b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  b:SetHighlightTexture("Interface\Buttons\ButtonHilight-Square", "ADD")
   b.key = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
   b.key:SetPoint("TOPRIGHT", -2, -2)
   b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
@@ -199,34 +243,42 @@ for i = 1, PET_BUTTONS do
   petButtons[i] = b
 end
 
--- Finds a pet ability on the pet's own action bar (slots 1-10).
-local function FindPetSlot(spellName)
+-- Finds an ability or command on the pet's own action bar (slots 1-10).
+local function FindPetSlot(choice)
   for slot = 1, NUM_PET_ACTION_SLOTS or 10 do
-    local name, texture = GetPetActionInfo(slot)
-    if name == spellName then return slot, texture end
+    local name, texture, isToken = GetPetActionInfo(slot)
+    if name == choice then
+      if isToken then texture = _G[texture] or texture end
+      return slot, texture
+    end
   end
 end
 
 local function UpdatePetBar()
-  if InCombatLockdown() then return end
+  if InCombatLockdown() or not db then return end
   local family = UnitExists("pet") and UnitCreatureFamily("pet")
-  local spells = family and PET_SPELLS[family]
-  bar:SetShown(db and db.petBar and spells ~= nil)
+  local layout = family and PET_ABILITIES[family] and PetLayout(family)
+  local shown = 0
   for i, b in ipairs(petButtons) do
     local slot, texture
-    if spells and spells[i] then slot, texture = FindPetSlot(spells[i]) end
+    if layout and layout[i] then slot, texture = FindPetSlot(layout[i]) end
     b.petSlot = slot
-    if slot then
-      b:SetAttribute("type", "pet")
-      b:SetAttribute("action", slot)
-    else
-      b:SetAttribute("type", nil)
-      b:SetAttribute("action", nil)
-    end
+    b:SetAttribute("type", slot and "pet" or nil)
+    b:SetAttribute("action", slot)
     b.icon:SetTexture(texture)
+    if layout and layout[i] then
+      b:ClearAllPoints()
+      b:SetPoint("LEFT", shown * (SIZE + GAP), 0)
+      shown = shown + 1
+      b:Show()
+    else
+      b:Hide()
+    end
     local key = GetBindingKey("CLICK WarlockForeverPet" .. i .. ":LeftButton")
     b.key:SetText(key and GetBindingText(key, true) or "")
   end
+  bar:SetWidth(math.max(SIZE, shown * (SIZE + GAP) - GAP))
+  bar:SetShown(db.petBar and shown > 0)
 end
 
 local function UpdatePetCooldowns()
@@ -474,18 +526,18 @@ local function BuildPanel()
   head:SetText("Drag to your action bar")
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   note:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
-  note:SetText("Each one becomes a character macro, so it stays on your bar. Pet 1-4 follow your demon.")
+  note:SetText("Each one becomes a character macro, so it stays on your bar. Pet 1-6 follow your demon.")
 
   for i, a in ipairs(ACTIONS) do
     local b = CreateFrame("Button", nil, panel)
     b:SetSize(40, 40)
-    b:SetPoint("TOPLEFT", 16 + (i - 1) * 64, -214)
+    b:SetPoint("TOPLEFT", 16 + (i - 1) * 56, -214)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     local label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     label:SetPoint("TOP", b, "BOTTOM", 0, -4)
-    label:SetWidth(62)
+    label:SetWidth(54)
     label:SetText(a.label)
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnDragStart", function() Safe(PickupAction, a) end)
@@ -507,11 +559,77 @@ local function BuildPanel()
     for key, cb in pairs(checks) do cb:SetChecked(db[key]) end
   end)
 
+  -- Pet Bar page: one row per demon, one cell per button.
+  -- Left-click a cell for the next choice, right-click for the previous one.
+  local petPanel = CreateFrame("Frame")
+  petPanel.name = "Pet Bar"
+  petPanel.parent = panel.name
+  local ptitle = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  ptitle:SetPoint("TOPLEFT", 16, -16)
+  ptitle:SetText("Pet Bar")
+  local pnote = petPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  pnote:SetPoint("TOPLEFT", ptitle, "BOTTOMLEFT", 0, -6)
+  pnote:SetWidth(600)
+  pnote:SetJustifyH("LEFT")
+  pnote:SetText("Pick what each button does for each demon. Left-click a box for the next choice, right-click for the previous. "
+    .. "The bar shows the row for the demon you have out; empty buttons are hidden. Bind keys under Key Bindings > AddOns.")
+
+  local cells = {}
+  local CELL_W, ROW_H, LEFT = 88, 30, 96
+  for c = 1, PET_BUTTONS do
+    local h = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    h:SetPoint("TOPLEFT", LEFT + (c - 1) * CELL_W, -80)
+    h:SetWidth(CELL_W - 4)
+    h:SetText("Button " .. c)
+  end
+  for r, family in ipairs(PET_FAMILIES) do
+    local name = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    name:SetPoint("TOPLEFT", 16, -100 - (r - 1) * ROW_H - 6)
+    name:SetText(family)
+    for c = 1, PET_BUTTONS do
+      local cell = CreateFrame("Button", nil, petPanel, "UIPanelButtonTemplate")
+      cell:SetSize(CELL_W - 4, 24)
+      cell:SetPoint("TOPLEFT", LEFT + (c - 1) * CELL_W, -100 - (r - 1) * ROW_H)
+      cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+      cell:SetNormalFontObject("GameFontHighlightSmall")
+      cell.Refresh = function(self) self:SetText(ChoiceLabel(PetLayout(family)[c])) end
+      cell:SetScript("OnClick", function(self, button)
+        if InCombatLockdown() then return Say("can't change the pet bar in combat.") end
+        local layout, choices = PetLayout(family), PetChoices(family)
+        local at = 1
+        for i, v in ipairs(choices) do if v == layout[c] then at = i end end
+        at = at + (button == "RightButton" and -1 or 1)
+        if at < 1 then at = #choices elseif at > #choices then at = 1 end
+        layout[c] = choices[at]
+        self:Refresh()
+        Safe(UpdatePetBar)
+        Safe(UpdateMacroIcons)
+      end)
+      cells[#cells + 1] = cell
+    end
+  end
+  local reset = CreateFrame("Button", nil, petPanel, "UIPanelButtonTemplate")
+  reset:SetSize(140, 24)
+  reset:SetPoint("TOPLEFT", 16, -100 - #PET_FAMILIES * ROW_H - 12)
+  reset:SetText("Reset to defaults")
+  reset:SetScript("OnClick", function()
+    if InCombatLockdown() then return end
+    db.petLayout = nil
+    for _, cell in ipairs(cells) do cell:Refresh() end
+    Safe(UpdatePetBar)
+    Safe(UpdateMacroIcons)
+  end)
+  petPanel:SetScript("OnShow", function() Safe(function()
+    for _, cell in ipairs(cells) do cell:Refresh() end
+  end) end)
+
   if Settings and Settings.RegisterCanvasLayoutCategory then
     settingsCategory = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+    Settings.RegisterCanvasLayoutSubcategory(settingsCategory, petPanel, petPanel.name)
     Settings.RegisterAddOnCategory(settingsCategory)
   elseif InterfaceOptions_AddCategory then
     InterfaceOptions_AddCategory(panel)
+    InterfaceOptions_AddCategory(petPanel)
   end
 end
 

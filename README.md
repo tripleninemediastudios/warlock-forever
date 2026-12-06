@@ -3,9 +3,9 @@
 A small World of Warcraft addon with helpers for warlocks. Final name to be decided.
 
 ## Features
-- **Shard Trim:** keeps Soul Shards out of your normal bags. Each click moves stray shards into the soul bag, deletes any that can't fit, and frees the soul bag's last slot when it is full so the next Drain Soul shard lands there. Only touches Soul Shards.
+- **Shard Trim:** keeps Soul Shards out of your normal bags. Each click moves stray shards into the soul bag, deletes any that can't fit, and frees the soul bag's last slot when it is full so the next Drain Soul shard lands there. Only touches Soul Shards. Casting Drain Soul from any action bar button (the spell or your own macro) trims in the same press.
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
-- **Pet bar:** 4 buttons whose abilities follow the demon you have out (Imp, Voidwalker, Succubus, Felhunter), with cooldowns and key binding labels. Shift-drag to move.
+- **Pet bar:** up to 6 buttons. In Settings > Warlock Forever > Pet Bar you pick what each button does for each demon (abilities or pet commands); the bar switches with the demon you have out. Cooldowns and key binding labels shown; Shift-drag to move.
 
 - **Reminders:** icons when something is missing: Demon Armor or Skin, no demon out, Soul Link, weapon oil or stone, Soulstone ready to use or make. Each one on or off in the settings; Shift-drag to move.
 
@@ -23,10 +23,10 @@ The shard is deleted when you start the cast, so a cast that doesn't kill still 
 Soulstone: `/click WarlockForeverSoulstone` (or bind a key).
 
 ## Drag to your bar
-The settings window (`/wlf`, or Options > AddOns > Warlock Forever) has icons for Drain Soul, Shard Trim, Soulstone and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro (named WLF ...); Soulstone and pet icons follow what the button will do.
+The settings window (`/wlf`, or Options > AddOns > Warlock Forever) has icons for Drain Soul, Shard Trim, Soulstone and Pet 1-6. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro (named WLF ...); Soulstone and pet icons follow what the button will do.
 
 ## Key bindings
-Options > Key Bindings > AddOns > Warlock Forever: Shard Trim, Soulstone, Pet ability 1-4.
+Options > Key Bindings > AddOns > Warlock Forever: Shard Trim, Soulstone, Pet ability 1-6.
 
 ## Commands
 - `/wlf`: open the settings window (`/wlf help` for status and help)

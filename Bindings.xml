@@ -5,4 +5,6 @@
   <Binding name="CLICK WarlockForeverPet2:LeftButton" category="ADDONS" />
   <Binding name="CLICK WarlockForeverPet3:LeftButton" category="ADDONS" />
   <Binding name="CLICK WarlockForeverPet4:LeftButton" category="ADDONS" />
+  <Binding name="CLICK WarlockForeverPet5:LeftButton" category="ADDONS" />
+  <Binding name="CLICK WarlockForeverPet6:LeftButton" category="ADDONS" />
 </Bindings>

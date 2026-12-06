@@ -7,3 +7,5 @@
 - Key bindings and /wlf commands.
 - Settings window with options and drag-to-bar icons (each makes a character macro).
 - Reminders: Demon Armor, demon out, Soul Link, weapon oil/stone, Soulstone ready (each on/off in settings).
+- Drain Soul from any action bar button trims shards in the same press.
+- Pet bar: up to 6 buttons, each one chosen per demon on a new Pet Bar settings page.
