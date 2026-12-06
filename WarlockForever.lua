@@ -13,6 +13,18 @@ local SOUL_BAG_FAMILY = 0x4
 local FIRST_BAG, LAST_BAG = 1, 5 -- bag 5 covers the extra bag slot on this client
 
 local C = C_Container
+
+-- This client uses the newer C_Item / C_Spell / C_SpellBook names; older ones are fallbacks.
+local GetItemCount = (C_Item and C_Item.GetItemCount) or GetItemCount
+local GetItemIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+local GetSpellTexture = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+local function Known(id)
+  if C_SpellBook and C_SpellBook.IsSpellInSpellBook and Enum.SpellBookSpellBank then
+    return C_SpellBook.IsSpellInSpellBook(id, Enum.SpellBookSpellBank.Player, false)
+  end
+  if IsPlayerSpell then return IsPlayerSpell(id) end
+  return IsSpellKnown(id)
+end
 local defaults = { shardTrim = true, announce = true, petBar = true, petBarLocked = false }
 local db
 
@@ -127,7 +139,7 @@ local function UpdateSoulstone()
     end
   end
   for _, s in ipairs(SOULSTONES) do
-    if IsSpellKnown(s[2]) then
+    if Known(s[2]) then
       stone:SetAttribute("item", nil)
       stone:SetAttribute("type", "spell")
       stone:SetAttribute("spell", s[2])
@@ -243,7 +255,6 @@ end
 -- Each one can be turned on or off in the settings. Shift-drag to move.
 ---------------------------------------------------------------------------
 local SpellName = (C_Spell and C_Spell.GetSpellName) or function(id) return (GetSpellInfo(id)) end
-local function Known(id) return IsPlayerSpell and IsPlayerSpell(id) or IsSpellKnown(id) end
 
 -- Player buff names. Returns nil when the game hides one (it does in some places):
 -- then buff reminders stay quiet rather than guess.
@@ -479,10 +490,10 @@ local function BuildPanel()
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnDragStart", function() Safe(PickupAction, a) end)
     b:SetScript("OnClick", function() Safe(PickupAction, a) end)
-    b:SetScript("OnShow", function(self)
+    b:SetScript("OnShow", function(self) Safe(function()
       local icon = MacroIcon(a)
       self.icon:SetTexture(type(icon) == "string" and not icon:find("\\") and ("Interface\\Icons\\" .. icon) or icon)
-    end)
+    end) end)
     b:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(a.label)
