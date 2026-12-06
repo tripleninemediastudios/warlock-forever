@@ -377,9 +377,17 @@ end
 -- Soulstone and pet macros keep their icons in step with what the button will do.
 ---------------------------------------------------------------------------
 local SHARD_ICON = "INV_Misc_Gem_Amethyst_02"
+defaults.drainRank = 1 -- 1-4, or 0 for your highest rank
+
+local function DrainCast()
+  local rank = db and db.drainRank or 1
+  if rank == 0 then return "/cast Drain Soul" end
+  return "/cast Drain Soul(Rank " .. rank .. ")"
+end
+
 local ACTIONS = {
   { key = "drain", label = "Drain Soul", macro = "WLF Drain Soul",
-    body = "#showtooltip\n/click WarlockForeverShardTrim\n/cast Drain Soul(Rank 1)",
+    body = function() return "#showtooltip\n/click WarlockForeverShardTrim\n" .. DrainCast() end,
     icon = function() return "INV_Misc_QuestionMark" end },
   { key = "trim", label = "Shard Trim", macro = "WLF Shard Trim",
     body = "/click WarlockForeverShardTrim", icon = function() return SHARD_ICON end },
@@ -392,13 +400,17 @@ local ACTIONS = {
       return GetItemIcon(5232)
     end },
 }
+local PET_ACTIONS = {}
 for i = 1, PET_BUTTONS do
-  ACTIONS[#ACTIONS + 1] = { key = "pet" .. i, label = "Pet " .. i, macro = "WLF Pet " .. i,
+  local a = { key = "pet" .. i, label = "Pet " .. i, macro = "WLF Pet " .. i,
     body = "/click WarlockForeverPet" .. i,
     icon = function() return petButtons[i].texture or "INV_Misc_QuestionMark" end }
+  ACTIONS[#ACTIONS + 1] = a
+  PET_ACTIONS[i] = a
 end
 
 local function MacroIcon(a) return a.icon() or "INV_Misc_QuestionMark" end
+local function MacroBody(a) return type(a.body) == "function" and a.body() or a.body end
 
 -- Makes (or refreshes) the macro and picks it up. Called from a click or drag.
 local function PickupAction(a)
@@ -409,25 +421,24 @@ local function PickupAction(a)
     if perChar >= (MAX_CHARACTER_MACROS or 18) then
       return Say("your character macro list is full. Delete one and try again.")
     end
-    index = CreateMacro(a.macro, MacroIcon(a), a.body, true)
+    index = CreateMacro(a.macro, MacroIcon(a), MacroBody(a), true)
   else
-    EditMacro(index, a.macro, MacroIcon(a), a.body)
+    EditMacro(index, a.macro, MacroIcon(a), MacroBody(a))
   end
   if index and index > 0 then PickupMacro(index) end
 end
 
--- Keeps existing macro icons current (out of combat only).
-local macroIcons = {}
+-- Keeps existing macros current: icons, and the Drain Soul rank (out of combat only).
+local macroState = {}
 local function UpdateMacroIcons()
   if InCombatLockdown() then return end
   for _, a in ipairs(ACTIONS) do
-    if a.key ~= "drain" then
-      local index = GetMacroIndexByName(a.macro)
-      local icon = MacroIcon(a)
-      if index > 0 and macroIcons[a.key] ~= icon then
-        macroIcons[a.key] = icon
-        EditMacro(index, a.macro, icon, a.body)
-      end
+    local index = GetMacroIndexByName(a.macro)
+    local icon, body = MacroIcon(a), MacroBody(a)
+    local state = tostring(icon) .. "|" .. body
+    if index > 0 and macroState[a.key] ~= state then
+      macroState[a.key] = state
+      EditMacro(index, a.macro, icon, body)
     end
   end
 end
@@ -478,31 +489,27 @@ local function BuildPanel()
     "Lock reminders in place (unlocked: drag them to move)", RemindRefresh)
   panel:SetScript("OnHide", function() remind.preview = false Safe(UpdateReminders) end)
 
-  local head = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  head:SetPoint("TOPLEFT", 16, -112)
-  head:SetText("Drag to your action bar")
-  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  note:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
-  note:SetText("Each one becomes a character macro, so it stays on your bar. Pet 1-4 follow your demon.")
-
-  for i, a in ipairs(ACTIONS) do
-    local b = CreateFrame("Button", nil, panel)
+  -- Icon you drag onto an action bar (or click, then click a bar slot).
+  local function DragButton(parent, a, x, y, showLabel)
+    local b = CreateFrame("Button", nil, parent)
     b:SetSize(40, 40)
-    b:SetPoint("TOPLEFT", 16 + (i - 1) * 56, -150)
+    b:SetPoint("TOPLEFT", x, y)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    local label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    label:SetPoint("TOP", b, "BOTTOM", 0, -4)
-    label:SetWidth(54)
-    label:SetText(a.label)
+    if showLabel then
+      local label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+      label:SetPoint("TOP", b, "BOTTOM", 0, -4)
+      label:SetText(a.label)
+    end
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnDragStart", function() Safe(PickupAction, a) end)
     b:SetScript("OnClick", function() Safe(PickupAction, a) end)
-    b:SetScript("OnShow", function(self) Safe(function()
+    b.Refresh = function(self)
       local icon = MacroIcon(a)
       self.icon:SetTexture(type(icon) == "string" and not icon:find("\\") and ("Interface\\Icons\\" .. icon) or icon)
-    end) end)
+    end
+    b:SetScript("OnShow", function(self) Safe(self.Refresh, self) end)
     b:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(a.label)
@@ -510,15 +517,51 @@ local function BuildPanel()
       GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
   end
+
+  -- Drop-down list. options() returns { { value, text }, ... }; get/set read and save the choice.
+  local function Dropdown(parent, width, x, y, options, get, set)
+    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    if not ok or not dd or not dd.SetupMenu then return nil end
+    dd:SetPoint("TOPLEFT", x, y)
+    dd:SetWidth(width)
+    dd:SetupMenu(function(_, root)
+      for _, o in ipairs(options()) do
+        root:CreateRadio(o[2], function() return (get() or false) == o[1] end, function()
+          if InCombatLockdown() then return Say("can't change that in combat.") end
+          set(o[1])
+        end)
+      end
+    end)
+    return dd
+  end
+
+  local head = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  head:SetPoint("TOPLEFT", 16, -112)
+  head:SetText("Drag to your action bar")
+  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  note:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
+  note:SetText("Each one becomes a character macro, so it stays on your bar. Pet buttons are on the Pet Bar page.")
+  for i = 1, 3 do DragButton(panel, ACTIONS[i], 16 + (i - 1) * 64, -150, true) end
+
+  local rankLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  rankLabel:SetPoint("TOPLEFT", 230, -152)
+  rankLabel:SetText("Drain Soul macro rank:")
+  local rankDD = Dropdown(panel, 140, 230, -168, function()
+    return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest you know" } }
+  end, function() return db.drainRank end, function(v)
+    db.drainRank = v
+    Safe(UpdateMacroIcons)
+  end)
 
   panel:SetScript("OnShow", function()
     for key, cb in pairs(checks) do cb:SetChecked(db[key]) end
+    if rankDD then rankDD:GenerateMenu() end
     Safe(RemindRefresh)
   end)
 
-  -- Pet Bar page: one row per demon, one cell per button.
-  -- Left-click a cell for the next choice, right-click for the previous one.
+  -- Pet Bar page: one row per Pet button (drag icon on the left), one column per demon.
   local petPanel = CreateFrame("Frame")
   petPanel.name = "Pet Bar"
   petPanel.parent = panel.name
@@ -529,56 +572,46 @@ local function BuildPanel()
   pnote:SetPoint("TOPLEFT", ptitle, "BOTTOMLEFT", 0, -6)
   pnote:SetWidth(600)
   pnote:SetJustifyH("LEFT")
-  pnote:SetText("Pick what each button does for each demon. Left-click a box for the next choice, right-click for the previous. "
-    .. "Drag Pet 1-4 from the main page onto your action bars; each one uses the row for the demon you have out.")
+  pnote:SetText("Drag each Pet button onto your action bar, then pick what it does for each demon. "
+    .. "The button uses the ability for whichever demon you have out.")
 
-  local cells = {}
-  local CELL_W, ROW_H, LEFT = 128, 30, 96
-  for c = 1, PET_BUTTONS do
-    local h = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    h:SetPoint("TOPLEFT", LEFT + (c - 1) * CELL_W, -80)
-    h:SetWidth(CELL_W - 4)
-    h:SetText("Button " .. c)
+  local COL_W, ROW_H, LEFT, TOP = 135, 52, 76, -96
+  for c, family in ipairs(PET_FAMILIES) do
+    local h = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    h:SetPoint("TOPLEFT", LEFT + (c - 1) * COL_W + 4, TOP + 22)
+    h:SetText(family)
   end
-  for r, family in ipairs(PET_FAMILIES) do
-    local name = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    name:SetPoint("TOPLEFT", 16, -100 - (r - 1) * ROW_H - 6)
-    name:SetText(family)
-    for c = 1, PET_BUTTONS do
-      local cell = CreateFrame("Button", nil, petPanel, "UIPanelButtonTemplate")
-      cell:SetSize(CELL_W - 4, 24)
-      cell:SetPoint("TOPLEFT", LEFT + (c - 1) * CELL_W, -100 - (r - 1) * ROW_H)
-      cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-      cell:SetNormalFontObject("GameFontHighlightSmall")
-      cell.Refresh = function(self) self:SetText(ChoiceLabel(PetLayout(family)[c])) end
-      cell:SetScript("OnClick", function(self, button)
-        if InCombatLockdown() then return Say("can't change the pet bar in combat.") end
-        local layout, choices = PetLayout(family), PetChoices(family)
-        local at = 1
-        for i, v in ipairs(choices) do if v == layout[c] then at = i end end
-        at = at + (button == "RightButton" and -1 or 1)
-        if at < 1 then at = #choices elseif at > #choices then at = 1 end
-        layout[c] = choices[at]
-        self:Refresh()
+  local petDrops, petIcons = {}, {}
+  for r = 1, PET_BUTTONS do
+    local y = TOP - (r - 1) * ROW_H
+    petIcons[r] = DragButton(petPanel, PET_ACTIONS[r], 16, y, true)
+    for c, family in ipairs(PET_FAMILIES) do
+      local dd = Dropdown(petPanel, COL_W - 8, LEFT + (c - 1) * COL_W, y - 6, function()
+        local list = {}
+        for _, v in ipairs(PetChoices(family)) do list[#list + 1] = { v, ChoiceLabel(v) } end
+        return list
+      end, function() return PetLayout(family)[r] end, function(v)
+        PetLayout(family)[r] = v
         Safe(UpdatePetBar)
         Safe(UpdateMacroIcons)
+        for _, icon in ipairs(petIcons) do Safe(icon.Refresh, icon) end
       end)
-      cells[#cells + 1] = cell
+      if dd then petDrops[#petDrops + 1] = dd end
     end
   end
   local reset = CreateFrame("Button", nil, petPanel, "UIPanelButtonTemplate")
   reset:SetSize(140, 24)
-  reset:SetPoint("TOPLEFT", 16, -100 - #PET_FAMILIES * ROW_H - 12)
+  reset:SetPoint("TOPLEFT", 16, TOP - PET_BUTTONS * ROW_H - 8)
   reset:SetText("Reset to defaults")
   reset:SetScript("OnClick", function()
     if InCombatLockdown() then return end
     db.petLayout = nil
-    for _, cell in ipairs(cells) do cell:Refresh() end
+    for _, dd in ipairs(petDrops) do dd:GenerateMenu() end
     Safe(UpdatePetBar)
     Safe(UpdateMacroIcons)
   end)
   petPanel:SetScript("OnShow", function() Safe(function()
-    for _, cell in ipairs(cells) do cell:Refresh() end
+    for _, dd in ipairs(petDrops) do dd:GenerateMenu() end
   end) end)
 
   if Settings and Settings.RegisterCanvasLayoutCategory then
@@ -670,7 +703,7 @@ SlashCmdList.WARLOCKFOREVER = function(msg)
   else
     Say("Shard Trim " .. OnOff(db.shardTrim))
     Say("/wlf: settings window. /wlf trim | quiet | help")
-    Say("Drain Soul macro: /click WarlockForeverShardTrim above /cast Drain Soul(Rank 1).")
+    Say("Drain Soul: casting it from any action bar trims a full soul bag. Pick the WLF Drain Soul macro rank in /wlf.")
     Say("Soulstone macro: /click WarlockForeverSoulstone (uses your soulstone, or creates one).")
   end
 end
