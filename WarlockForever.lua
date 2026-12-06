@@ -253,11 +253,16 @@ end
 -- Sent from your own key press (never on its own); off by default.
 ---------------------------------------------------------------------------
 local RITUAL_OF_SUMMONING = 698
+-- Your own message (settings); {target} becomes the name. Empty: this default.
+local SUMMON_MSG_DEFAULT = "Summoning {target}, please click the portal."
 local function AnnounceSummon()
   if not (db and db.summonAnnounce) or not IsInGroup() then return end
   local who = UnitExists("target") and UnitName("target")
-  if not who or (issecretvalue and issecretvalue(who)) then who = "your target" end
-  SendChatMessage("Summoning " .. who .. ", please click the portal.", IsInRaid() and "RAID" or "PARTY")
+  if not who or Hidden(who) then who = "your target" end
+  local msg = db.summonMsg
+  if type(msg) ~= "string" or not msg:find("%S") then msg = SUMMON_MSG_DEFAULT end
+  msg = msg:gsub("{target}", function() return who end):sub(1, 255)
+  SendChatMessage(msg, IsInRaid() and "RAID" or "PARTY")
 end
 
 -- Pressing an action bar button: Drain Soul trims a full soul bag, Ritual of Summoning
@@ -974,7 +979,39 @@ local function BuildPanel()
   Box("Soulstone tracker", "ssTracker", "After you soulstone someone: their name and the 30 minutes left, "
     .. "on the Soulstone bar in the tracker.", nil, RemindRefresh)
   Box("Announce summons", "summonAnnounce", "When you press Ritual of Summoning on your bar, one party or raid "
-    .. "line: \"Summoning <target>, please click the portal.\" Off unless you turn it on.")
+    .. "line. Off unless you turn it on.")
+  do -- your own message; {target} becomes the name, empty uses the default (shown grayed)
+    local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
+    e:SetSize(250, 20)
+    e:SetPoint("TOPLEFT", x + 24, y)
+    e:SetAutoFocus(false)
+    e:SetMaxLetters(200)
+    local ph = e:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ph:SetPoint("LEFT", 2, 0)
+    ph:SetPoint("RIGHT", -2, 0)
+    ph:SetJustifyH("LEFT")
+    ph:SetWordWrap(false)
+    ph:SetText(SUMMON_MSG_DEFAULT)
+    local function ShowPlaceholder() ph:SetShown(e:GetText() == "" and not e:HasFocus()) end
+    local function Save(self)
+      local text = self:GetText():gsub("^%s+", ""):gsub("%s+$", "")
+      db.summonMsg = text ~= "" and text or nil
+      self:SetText(db.summonMsg or "")
+      ShowPlaceholder()
+    end
+    e:SetScript("OnEditFocusGained", ShowPlaceholder)
+    e:SetScript("OnEditFocusLost", Save)
+    e:SetScript("OnTextChanged", ShowPlaceholder)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    e:SetScript("OnEscapePressed", function(self) self:SetText(db.summonMsg or "") self:ClearFocus() end)
+    e:SetScript("OnEnter", function(self)
+      Tip(self, "Summon message", "Your own line. {target} becomes the name of who you're summoning. "
+        .. "Leave it empty to use: " .. SUMMON_MSG_DEFAULT)
+    end)
+    e:SetScript("OnLeave", GameTooltip_Hide)
+    refreshers[#refreshers + 1] = function() e:SetText(db.summonMsg or "") ShowPlaceholder() end
+    y = y - 26
+  end
   local col2Y = y
 
   -- Column 3: reminders
