@@ -1091,7 +1091,7 @@ local function BuildPanel()
   Hint("Purple proc art when Shadow Trance procs (your next Shadow Bolt is instant).")
   Box("Show the alert", "nightfall", "Like a mage's proc, in warlock purple.", nil, UpdateNightfall)
   Box("Sound", "nightfallSound", "Play the game's proc sound with the alert.", 18)
-  -- the style picker, with a live preview under it: your own character seen from behind,
+  -- the style picker, with a live preview under it: a Noggenfogger skeleton seen from behind,
   -- with the art around it, so the real art never covers the settings
   local mini, MiniRefresh
   DropRow("Style", 130, function()
@@ -1144,10 +1144,11 @@ local function BuildPanel()
     mini.left:SetShown(sides)
     mini.right:SetShown(sides)
     mini.top:SetShown(top)
-    -- your own character, turned to face away (as you see it in game)
+    -- a Noggenfogger skeleton (model 7550) facing away, as you see your character in game;
+    -- your own character if that model can't load
     local m = mini.model
     m:ClearModel()
-    m:SetUnit("player")
+    if not pcall(m.SetDisplayInfo, m, 7550) then m:SetUnit("player") end
     m:SetFacing(math.pi)
     m:SetPortraitZoom(0)
     m:SetCamDistanceScale(1.1)
