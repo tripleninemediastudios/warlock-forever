@@ -684,16 +684,19 @@ end
 local SHARD_ICON = "INV_Misc_Gem_Amethyst_02"
 defaults.drainRank = 1 -- 1-4, or 0 for your highest rank
 
-local function DrainCast()
+local function DrainSpell()
   local rank = db and db.drainRank or 1
-  if rank == 0 then return "/cast Drain Soul" end
-  return "/cast Drain Soul(Rank " .. rank .. ")"
+  if rank == 0 then return "Drain Soul" end
+  return "Drain Soul(Rank " .. rank .. ")"
 end
 
 local ACTIONS = {
+  -- #showtooltip names the spell, so the bar shows Drain Soul's icon, cooldown and range.
   { key = "drain", label = "Drain Soul", macro = "WLF Drain Soul",
-    body = function() return "#showtooltip\n/click WarlockForeverShardTrim\n" .. DrainCast() end,
-    icon = function() return "INV_Misc_QuestionMark" end },
+    body = function()
+      return "#showtooltip " .. DrainSpell() .. "\n/click WarlockForeverShardTrim\n/cast " .. DrainSpell()
+    end,
+    icon = function() return GetSpellTexture(1120) or "INV_Misc_QuestionMark" end },
   { key = "trim", label = "Shard Trim", macro = "WLF Shard Trim",
     body = "/click WarlockForeverShardTrim", icon = function() return SHARD_ICON end },
   { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
