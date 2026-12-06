@@ -767,35 +767,61 @@ for i = 1, PET_BUTTONS do
 end
 
 local function MacroIcon(a) return a.icon() or "INV_Misc_QuestionMark" end
-local function MacroBody(a) return type(a.body) == "function" and a.body() or a.body end
+-- The macro's name is a blank space so no text shows on your action button. Each one is
+-- found by its last line instead, "#wlf <key>" (a # line the game ignores).
+local BLANK_NAME = " "
+local function MacroBody(a)
+  return (type(a.body) == "function" and a.body() or a.body) .. "\n#wlf " .. a.key
+end
+
+-- Your character macros: tag -> index, plus the old "WLF ..." names so macros already
+-- on your bars get renamed in place and stay there.
+local function MacroIndexes()
+  local map = {}
+  local _, perChar = GetNumMacros()
+  local first = (MAX_ACCOUNT_MACROS or 120) + 1
+  for i = first, first + (perChar or 0) - 1 do
+    local name, _, body = GetMacroInfo(i)
+    local tag = body and body:match("#wlf (%S+)%s*$")
+    if tag then map[tag] = i elseif name then map["name:" .. name] = i end
+  end
+  return map
+end
+local function FindMacro(a, map)
+  map = map or MacroIndexes()
+  return map[a.key] or map["name:" .. a.macro] or 0
+end
 
 -- Makes (or refreshes) the macro and picks it up. Called from a click or drag.
 local function PickupAction(a)
   if InCombatLockdown() then return Say("can't make macros in combat.") end
-  local index = GetMacroIndexByName(a.macro)
+  local index = FindMacro(a)
   if index == 0 then
     local _, perChar = GetNumMacros()
     if perChar >= (MAX_CHARACTER_MACROS or 18) then
       return Say("your character macro list is full. Delete one and try again.")
     end
-    index = CreateMacro(a.macro, MacroIcon(a), MacroBody(a), true)
+    index = CreateMacro(BLANK_NAME, MacroIcon(a), MacroBody(a), true)
   else
-    EditMacro(index, a.macro, MacroIcon(a), MacroBody(a))
+    EditMacro(index, BLANK_NAME, MacroIcon(a), MacroBody(a))
+    index = FindMacro(a) -- an edit can reorder the list
   end
   if index and index > 0 then PickupMacro(index) end
 end
 
--- Keeps existing macros current: icons, and the Drain Soul rank (out of combat only).
+-- Keeps existing macros current: icons, the Drain Soul rank, blank names (out of combat only).
 local macroState = {}
 local function UpdateMacroIcons()
   if InCombatLockdown() then return end
+  local map = MacroIndexes()
   for _, a in ipairs(ACTIONS) do
-    local index = GetMacroIndexByName(a.macro)
+    local index = FindMacro(a, map)
     local icon, body = MacroIcon(a), MacroBody(a)
     local state = tostring(icon) .. "|" .. body
-    if index > 0 and macroState[a.key] ~= state then
+    if index > 0 and (macroState[a.key] ~= state or not map[a.key]) then
       macroState[a.key] = state
-      EditMacro(index, a.macro, icon, body)
+      EditMacro(index, BLANK_NAME, icon, body)
+      map = MacroIndexes() -- an edit can reorder the list
     end
   end
 end
