@@ -1,0 +1,8 @@
+<Bindings>
+  <Binding name="CLICK WarlockForeverShardTrim:LeftButton" header="WARLOCKFOREVER" category="ADDONS" />
+  <Binding name="CLICK WarlockForeverSoulstone:LeftButton" category="ADDONS" />
+  <Binding name="CLICK WarlockForeverPet1:LeftButton" category="ADDONS" />
+  <Binding name="CLICK WarlockForeverPet2:LeftButton" category="ADDONS" />
+  <Binding name="CLICK WarlockForeverPet3:LeftButton" category="ADDONS" />
+  <Binding name="CLICK WarlockForeverPet4:LeftButton" category="ADDONS" />
+</Bindings>

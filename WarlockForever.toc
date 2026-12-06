@@ -1,6 +1,6 @@
 ## Interface: 16001, 11509, 11508
-## Title: Warlock Forever
-## Notes: Helpers for warlocks. Keeps a full soul bag from spilling Soul Shards into your other bags.
+## Title: Warlock Forever (working name)
+## Notes: Warlock helpers: keeps Soul Shards in your soul bag, one-button Soulstone, a pet bar that follows your demon.
 ## Version: @project-version@
 ## SavedVariables: WarlockForeverDB
 

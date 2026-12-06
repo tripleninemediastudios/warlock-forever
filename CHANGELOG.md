@@ -1,5 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Shard Trim: deletes the last Soul Shard of a full soul bag when you click the button (for a Drain Soul macro).
-- /wlf commands to turn it on or off and silence the chat line.
+- Shard Trim: moves stray Soul Shards into the soul bag, deletes ones that can't fit, frees the last slot of a full soul bag (for a Drain Soul macro).
+- Soulstone button: use or create in one press.
+- Pet bar: 4 buttons that follow the demon you have out.
+- Key bindings and /wlf commands.
