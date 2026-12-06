@@ -400,11 +400,35 @@ local ACTIONS = {
       return GetItemIcon(5232)
     end },
 }
+-- Pet macros are plain /cast lines with [pet:Imp]-style conditions, so the game itself
+-- swaps the button's icon (#showtooltip) and ability the moment you change demons,
+-- in combat too. Pet commands use their own slash commands with the same condition.
+local PET_SLASH = {
+  PET_ACTION_ATTACK = "/petattack", PET_ACTION_FOLLOW = "/petfollow", PET_ACTION_WAIT = "/petstay",
+  PET_MODE_PASSIVE = "/petpassive", PET_MODE_DEFENSIVE = "/petdefensive", PET_MODE_AGGRESSIVE = "/petaggressive",
+}
+local function PetMacroBody(i)
+  local casts, lines = {}, {}
+  for _, family in ipairs(PET_FAMILIES) do
+    local choice = PetLayout(family)[i]
+    if choice and PET_SLASH[choice] then
+      lines[#lines + 1] = PET_SLASH[choice] .. " [pet:" .. family .. "]"
+    elseif choice then
+      casts[#casts + 1] = "[pet:" .. family .. "] " .. choice
+    end
+  end
+  local body = "#showtooltip"
+  if #casts > 0 then body = body .. "\n/cast " .. table.concat(casts, "; ") end
+  if #lines > 0 then body = body .. "\n" .. table.concat(lines, "\n") end
+  return body
+end
+
 local PET_ACTIONS = {}
 for i = 1, PET_BUTTONS do
   local a = { key = "pet" .. i, label = "Pet " .. i, macro = "WLF Pet " .. i,
-    body = "/click WarlockForeverPet" .. i,
-    icon = function() return petButtons[i].texture or "INV_Misc_QuestionMark" end }
+    body = function() return PetMacroBody(i) end,
+    icon = function() return "INV_Misc_QuestionMark" end,
+    panelIcon = function() return petButtons[i].texture or "INV_Misc_QuestionMark" end }
   ACTIONS[#ACTIONS + 1] = a
   PET_ACTIONS[i] = a
 end
@@ -506,7 +530,7 @@ local function BuildPanel()
     b:SetScript("OnDragStart", function() Safe(PickupAction, a) end)
     b:SetScript("OnClick", function() Safe(PickupAction, a) end)
     b.Refresh = function(self)
-      local icon = MacroIcon(a)
+      local icon = a.panelIcon and a.panelIcon() or MacroIcon(a)
       self.icon:SetTexture(type(icon) == "string" and not icon:find("\\") and ("Interface\\Icons\\" .. icon) or icon)
     end
     b:SetScript("OnShow", function(self) Safe(self.Refresh, self) end)
