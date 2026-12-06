@@ -28,7 +28,7 @@ local function Known(id)
   return IsSpellKnown(id)
 end
 local defaults = { shardTrim = true, announce = true, healthstone = true, spellstone = true,
-  firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true,
+  firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
   ssTracker = true, summonAnnounce = false }
 local db
 
@@ -742,15 +742,31 @@ end
 -- Summon buttons: Fel Domination first when you know it (and it's turned on), then the summon,
 -- in one press. The game allows both because Fel Domination is instant and off the global cooldown.
 local FEL_DOMINATION = 18708
+-- Soul Link on the summon button (optional): once this demon is out and Soul Link is
+-- missing, the same button casts Soul Link on your next press. Never casts on its own
+-- (one action per key press); the button is switched out of combat.
+local SOUL_LINK = 19028
+local function WantsSoulLink(family)
+  if not (db and db.summonSoulLink and Known(SOUL_LINK)) then return false end
+  if not UnitExists("pet") or UnitIsDead("pet") or UnitCreatureFamily("pet") ~= family then return false end
+  local buffs = PlayerBuffs()
+  return buffs ~= nil and not HasAny(buffs, SOUL_LINK)
+end
 local SUMMON_ACTIONS = {}
 for _, d in ipairs({ { "Imp", 688 }, { "Voidwalker", 697 }, { "Succubus", 712 }, { "Felhunter", 691 } }) do
   local spell = "Summon " .. d[1]
   local a = { key = "summon" .. d[1], label = d[1], macro = "WLF " .. spell,
     body = function()
+      if WantsSoulLink(d[1]) then -- [pet:X] guard: if the demon changed since, it summons instead
+        local c = "[pet:" .. d[1] .. "] Soul Link; " .. spell
+        return "#showtooltip " .. c .. "\n/cast " .. c
+      end
       local fd = db and db.felDom and Known(FEL_DOMINATION) and "/cast Fel Domination\n" or ""
       return "#showtooltip " .. spell .. "\n" .. fd .. "/cast " .. spell
     end,
-    icon = function() return GetSpellTexture(d[2]) or "INV_Misc_QuestionMark" end,
+    icon = function()
+      return GetSpellTexture(WantsSoulLink(d[1]) and SOUL_LINK or d[2]) or "INV_Misc_QuestionMark"
+    end,
     panelIcon = function() return GetSpellTexture(d[2]) end }
   ACTIONS[#ACTIONS + 1] = a
   SUMMON_ACTIONS[#SUMMON_ACTIONS + 1] = a
@@ -1027,6 +1043,9 @@ local function BuildPanel()
   Section("Summon buttons")
   Box("Fel Domination first", "felDom", "When you know Fel Domination, each summon button casts it first "
     .. "(instant, off the global cooldown), so the demon comes in fast.", nil, function() Safe(UpdateMacroIcons) end)
+  Box("Then Soul Link", "summonSoulLink", "Once the demon is out and Soul Link is missing, the same summon button "
+    .. "casts Soul Link on your next press (its icon turns into Soul Link). Addons can't cast it for you on their own.", nil,
+    function() Safe(UpdateMacroIcons) end)
   DragRow(SUMMON_ACTIONS)
   y = y - 4
   Section("Alerts")
@@ -1191,6 +1210,17 @@ local function QueueReminders()
   end)
 end
 
+-- Macro refresh after aura changes (Soul Link on the summon buttons), batched the same way.
+local macrosQueued = false
+local function QueueMacros()
+  if macrosQueued then return end
+  macrosQueued = true
+  C_Timer.After(0.3, function()
+    macrosQueued = false
+    Safe(UpdateMacroIcons)
+  end)
+end
+
 -- Countdowns tick once a second while a timed bar is up; otherwise a check every 5 seconds
 -- catches things that change without an event (weapon oils, soulstone cooldowns).
 local trackTicks = 0
@@ -1224,6 +1254,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
     RefreshAll()
   elseif event == "UNIT_AURA" then
     if arg1 == "player" then Safe(UpdateNightfall) end -- right away: a proc should show at once
+    if db.summonSoulLink then QueueMacros() end -- Soul Link on or off: switch the summon buttons
     QueueReminders()
   elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()

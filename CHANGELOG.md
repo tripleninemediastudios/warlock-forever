@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Summon buttons: optional "Then Soul Link": once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press.
 - Shard Trim: on Drain Soul with a full soul bag, deletes the shard in its last slot. Only ever touches the soul bag.
 - Soulstone button: use or create in one press.
 - /wlf commands.
