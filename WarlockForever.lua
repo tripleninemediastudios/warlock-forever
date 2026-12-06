@@ -27,7 +27,9 @@ local function Known(id)
   if IsPlayerSpell then return IsPlayerSpell(id) end
   return IsSpellKnown(id)
 end
-local defaults = { shardTrim = true, announce = true }
+local defaults = { shardTrim = true, announce = true, healthstone = true, spellstone = true,
+  firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true,
+  ssTracker = true, summonAnnounce = false }
 local db
 
 local function Say(msg)
@@ -153,15 +155,11 @@ trim:SetScript("OnClick", function() Safe(TrimShards) end)
 -- Drain Soul from any action bar button (the spell itself or your own macro) also
 -- trims, in the same key press. The hook runs after the game's own UseAction.
 local DRAIN_SOUL = { [1120] = true, [8288] = true, [8289] = true, [11675] = true }
-local function IsDrainSoulAction(slot)
+-- The spell an action bar slot casts (the spell itself, or the one its macro shows).
+local function ActionSpell(slot)
   local kind, id = GetActionInfo(slot)
-  if kind == "macro" and GetMacroSpell then id = GetMacroSpell(id) kind = "spell" end
-  return kind == "spell" and DRAIN_SOUL[id]
-end
-if UseAction then
-  hooksecurefunc("UseAction", function(slot)
-    Safe(function() if IsDrainSoulAction(slot) then TrimShards() end end)
-  end)
+  if kind == "macro" and GetMacroSpell then return GetMacroSpell(id) end
+  if kind == "spell" then return id end
 end
 
 ---------------------------------------------------------------------------
@@ -195,6 +193,186 @@ local function UpdateSoulstone()
       stone:SetAttribute("spell", s[2])
       return
     end
+  end
+end
+
+---------------------------------------------------------------------------
+-- 2b. More one-button stones (each optional): Healthstone, Spellstone, Firestone.
+-- Have one: use it (a Spellstone or Firestone in your bags gets equipped, used when
+-- equipped). Have none: create your best rank. Secure buttons, switched out of combat.
+---------------------------------------------------------------------------
+local STONE_BUTTONS = {
+  { key = "healthstone", name = "WarlockForeverHealthstone", label = "Healthstone",
+    ranks = { -- best first: { create spell, item IDs (plain, Improved Healthstone 1/2) }
+      { 11730, 9421, 19012, 19013 }, { 11729, 5510, 19010, 19011 }, { 5699, 5509, 19008, 19009 },
+      { 6202, 5511, 19006, 19007 }, { 6201, 5512, 19004, 19005 } } },
+  { key = "spellstone", name = "WarlockForeverSpellstone", label = "Spellstone",
+    ranks = { { 17728, 13603 }, { 17727, 13602 }, { 2362, 5522 } } },
+  { key = "firestone", name = "WarlockForeverFirestone", label = "Firestone",
+    ranks = { { 17953, 13701 }, { 17952, 13700 }, { 17951, 13699 }, { 6366, 1254 } } },
+}
+for _, s in ipairs(STONE_BUTTONS) do
+  s.button = CreateFrame("Button", s.name, UIParent, "SecureActionButtonTemplate")
+  s.button:RegisterForClicks("AnyDown")
+end
+
+local function UpdateStoneButton(s)
+  local b = s.button
+  b:SetAttribute("item", nil)
+  b:SetAttribute("spell", nil)
+  b:SetAttribute("type", nil)
+  s.icon = nil
+  if not db[s.key] then return end
+  for _, r in ipairs(s.ranks) do
+    for k = 2, #r do
+      if GetItemCount(r[k]) > 0 then
+        b:SetAttribute("type", "item")
+        b:SetAttribute("item", "item:" .. r[k])
+        s.icon = GetItemIcon(r[k])
+        return
+      end
+    end
+  end
+  for _, r in ipairs(s.ranks) do
+    if Known(r[1]) then
+      b:SetAttribute("type", "spell")
+      b:SetAttribute("spell", r[1])
+      s.icon = GetSpellTexture(r[1])
+      return
+    end
+  end
+end
+
+local function UpdateStoneButtons()
+  if InCombatLockdown() or not db then return end
+  for _, s in ipairs(STONE_BUTTONS) do Safe(UpdateStoneButton, s) end
+end
+
+---------------------------------------------------------------------------
+-- 2d. Ritual of Summoning: optional party/raid line when you start a summon.
+-- Sent from your own key press (never on its own); off by default.
+---------------------------------------------------------------------------
+local RITUAL_OF_SUMMONING = 698
+local function AnnounceSummon()
+  if not (db and db.summonAnnounce) or not IsInGroup() then return end
+  local who = UnitExists("target") and UnitName("target")
+  if not who or (issecretvalue and issecretvalue(who)) then who = "your target" end
+  SendChatMessage("Summoning " .. who .. ", please click the portal.", IsInRaid() and "RAID" or "PARTY")
+end
+
+-- Pressing an action bar button: Drain Soul trims a full soul bag, Ritual of Summoning
+-- can announce. Runs after the game's own UseAction, in that same key press.
+if UseAction then
+  hooksecurefunc("UseAction", function(slot)
+    Safe(function()
+      local id = ActionSpell(slot)
+      if not id then return end
+      if DRAIN_SOUL[id] then TrimShards() end
+      if id == RITUAL_OF_SUMMONING then AnnounceSummon() end
+    end)
+  end)
+end
+
+---------------------------------------------------------------------------
+-- 2e. Soulstone tracker: who has your soulstone and how long it lasts (30 min),
+-- started from your own Soulstone cast. Optional; shows under the reminders.
+---------------------------------------------------------------------------
+local SOULSTONE_USE = { [20707] = true, [20762] = true, [20763] = true, [20764] = true, [20765] = true }
+local SOULSTONE_TIME = 30 * 60
+local ssTrack = CreateFrame("Frame", nil, UIParent)
+ssTrack:SetSize(160, 24)
+ssTrack:Hide()
+ssTrack.icon = ssTrack:CreateTexture(nil, "ARTWORK")
+ssTrack.icon:SetSize(22, 22)
+ssTrack.icon:SetPoint("LEFT")
+ssTrack.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+ssTrack.text = ssTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+ssTrack.text:SetPoint("LEFT", ssTrack.icon, "RIGHT", 6, 0)
+ssTrack.left = 0
+ssTrack:SetScript("OnUpdate", Guard("soulstone tracker", function(self, elapsed)
+  self.tick = (self.tick or 0) + elapsed
+  if self.tick < 1 then return end -- once a second is plenty
+  self.tick = 0
+  local left = db and db.ssUntil and (db.ssUntil - time()) or 0
+  if left <= 0 or not db.ssTracker then self:Hide() return end
+  self.text:SetText((db.ssName or "?") .. "  |cffbbbbbb" .. string.format("%d:%02d", left / 60, left % 60) .. "|r")
+end))
+
+local function StartSoulstoneTrack(name)
+  if not db then return end
+  db.ssName, db.ssUntil = name, time() + SOULSTONE_TIME
+  if db.ssTracker then
+    ssTrack.icon:SetTexture(GetItemIcon(16896))
+    ssTrack.tick = 1
+    ssTrack:Show()
+  end
+end
+
+local function ResumeSoulstoneTrack()
+  if db and db.ssTracker and db.ssUntil and db.ssUntil > time() then
+    ssTrack.icon:SetTexture(GetItemIcon(16896))
+    ssTrack.tick = 1
+    ssTrack:Show()
+  else
+    ssTrack:Hide()
+  end
+end
+
+---------------------------------------------------------------------------
+-- 2c. Nightfall alert: when Shadow Trance procs (instant Shadow Bolt), the game's own
+-- purple Nightfall art shows at both sides of your character, like a mage's proc.
+---------------------------------------------------------------------------
+local SHADOW_TRANCE = 17941
+local NIGHTFALL_ART = 449492 -- Textures\SpellActivationOverlays\Nightfall
+local nightfall = CreateFrame("Frame", nil, UIParent)
+nightfall:SetSize(256, 256)
+nightfall:SetPoint("CENTER")
+nightfall:SetFrameStrata("BACKGROUND")
+nightfall:Hide()
+do
+  local left = nightfall:CreateTexture(nil, "ARTWORK")
+  left:SetSize(128, 256)
+  left:SetPoint("RIGHT", nightfall, "LEFT")
+  left:SetTexture(NIGHTFALL_ART)
+  local right = nightfall:CreateTexture(nil, "ARTWORK")
+  right:SetSize(128, 256)
+  right:SetPoint("LEFT", nightfall, "RIGHT")
+  right:SetTexture(NIGHTFALL_ART)
+  right:SetTexCoord(1, 0, 0, 1) -- mirrored
+  -- fade in, then a soft pulse while it's up
+  local fade = nightfall:CreateAnimationGroup()
+  local a = fade:CreateAnimation("Alpha")
+  a:SetFromAlpha(0)
+  a:SetToAlpha(1)
+  a:SetDuration(0.25)
+  local pulse = nightfall:CreateAnimationGroup()
+  pulse:SetLooping("BOUNCE")
+  local p = pulse:CreateAnimation("Alpha")
+  p:SetFromAlpha(1)
+  p:SetToAlpha(0.6)
+  p:SetDuration(0.7)
+  nightfall:SetScript("OnShow", function() fade:Play() pulse:Play() end)
+  nightfall:SetScript("OnHide", function() fade:Stop() pulse:Stop() end)
+end
+
+local function HasShadowTrance()
+  if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+    local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, SHADOW_TRANCE)
+    if ok then return aura ~= nil end
+  end
+  return false
+end
+
+local function UpdateNightfall()
+  if not db then return end
+  local up = db.nightfall and HasShadowTrance()
+  if up and not nightfall:IsShown() then
+    nightfall:Show()
+    if db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
+      PlaySound(SOUNDKIT.UI_POWER_AURA_GENERIC, "SFX")
+    end
+  elseif not up and nightfall:IsShown() then
+    nightfall:Hide()
   end
 end
 
@@ -338,6 +516,12 @@ local REMINDERS = {
         if Known(s[2]) then return GetItemCount(SHARD_ID) > 0 and ItemReady(s[1]) end
       end
     end },
+  { key = "rShards", label = "Soul Shards low", icon = function() return GetItemIcon(SHARD_ID) end,
+    check = function() return Known(1120) and GetItemCount(SHARD_ID) < (db.shardMin or 5) end },
+  { key = "rInfernal", label = "No Infernal Stone", icon = function() return GetItemIcon(5565) end,
+    check = function() return Known(1122) and GetItemCount(5565) == 0 end },
+  { key = "rFigurine", label = "No Demonic Figurine", icon = function() return GetItemIcon(16583) end,
+    check = function() return Known(18540) and GetItemCount(16583) == 0 end },
 }
 for _, r in ipairs(REMINDERS) do defaults[r.key] = true end
 defaults.reminders = true
@@ -450,6 +634,31 @@ local ACTIONS = {
       return GetItemIcon(5232)
     end },
 }
+-- Healthstone, Spellstone, Firestone: same idea as Soulstone (each one optional).
+local STONE_ACTIONS = {}
+for _, s in ipairs(STONE_BUTTONS) do
+  local fallback = s.ranks[#s.ranks][2]
+  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label, body = "/click " .. s.name,
+    icon = function() return s.icon or GetItemIcon(fallback) end }
+  ACTIONS[#ACTIONS + 1] = a
+  STONE_ACTIONS[#STONE_ACTIONS + 1] = a
+end
+-- Summon buttons: Fel Domination first when you know it (and it's turned on), then the summon,
+-- in one press. The game allows both because Fel Domination is instant and off the global cooldown.
+local FEL_DOMINATION = 18708
+local SUMMON_ACTIONS = {}
+for _, d in ipairs({ { "Imp", 688 }, { "Voidwalker", 697 }, { "Succubus", 712 }, { "Felhunter", 691 } }) do
+  local spell = "Summon " .. d[1]
+  local a = { key = "summon" .. d[1], label = d[1], macro = "WLF " .. spell,
+    body = function()
+      local fd = db and db.felDom and Known(FEL_DOMINATION) and "/cast Fel Domination\n" or ""
+      return "#showtooltip " .. spell .. "\n" .. fd .. "/cast " .. spell
+    end,
+    icon = function() return "INV_Misc_QuestionMark" end,
+    panelIcon = function() return GetSpellTexture(d[2]) end }
+  ACTIONS[#ACTIONS + 1] = a
+  SUMMON_ACTIONS[#SUMMON_ACTIONS + 1] = a
+end
 -- Pet macros are plain /cast lines with [pet:Imp]-style conditions, so the game itself
 -- swaps the button's icon (#showtooltip) and ability the moment you change demons,
 -- in combat too. Pet commands use their own slash commands with the same condition.
@@ -534,7 +743,7 @@ end
 local function BuildPanel()
   local o = CreateFrame("Frame", "WarlockForeverOptions", UIParent)
   panel = o
-  o:SetSize(700, 400) -- height set at the end
+  o:SetSize(830, 400) -- three columns; height set at the end
   o:SetPoint("CENTER")
   o:SetFrameStrata("HIGH")
   o:SetToplevel(true)
@@ -649,7 +858,12 @@ local function BuildPanel()
     UpdateReminders()
   end
 
-  -- Column 1: Soul Shards and the drag-to-bar icons
+  local function DragRow(list)
+    for i, a in ipairs(list) do DragButton(a, x + (i - 1) * 62, y, true) end
+    y = y - 56
+  end
+
+  -- Column 1: Soul Shards, the main drag icons, stones
   Section("Soul Shards")
   Box("Shard Trim", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag is full, "
     .. "deletes the Soul Shard in the soul bag's last slot so the new one has room. Never touches any other bag "
@@ -657,28 +871,77 @@ local function BuildPanel()
   Box("Chat line when a shard is deleted", "announce", nil, 18)
   y = y - 8
   Section("Drag to your action bar")
-  for i = 1, 3 do DragButton(ACTIONS[i], x + (i - 1) * 64, y, true) end
-  y = y - 56
+  DragRow({ ACTIONS[1], ACTIONS[2], ACTIONS[3] })
   local rl = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   rl:SetPoint("TOPLEFT", x + 4, y)
   rl:SetText("Drain Soul macro rank")
-  Dropdown(150, x + 160, y + 4, function()
+  y = y - 16
+  Dropdown(150, x, y, function()
     return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest you know" } }
   end, function() return db.drainRank end, function(v)
     db.drainRank = v
     Safe(UpdateMacroIcons)
   end)
-  y = y - 30
+  y = y - 36
+  Section("Stones  |cff888888(use one, or create it when you have none)|r")
+  local function StoneChanged()
+    UpdateStoneButtons()
+    Safe(UpdateMacroIcons)
+  end
+  for _, s in ipairs(STONE_BUTTONS) do
+    Box(s.label .. " button", s.key, "Turn off and the " .. s.label .. " button does nothing.", nil, StoneChanged)
+  end
+  DragRow(STONE_ACTIONS)
   local col1Y = y
 
-  -- Column 2: reminders
-  x, y = 370, -36
+  -- Column 2: summons and alerts
+  x, y = 290, -36
+  Section("Summon buttons")
+  Box("Fel Domination first", "felDom", "When you know Fel Domination, each summon button casts it first "
+    .. "(instant, off the global cooldown), so the demon comes in fast.", nil, function() Safe(UpdateMacroIcons) end)
+  DragRow(SUMMON_ACTIONS)
+  y = y - 4
+  Section("Alerts")
+  Box("Nightfall alert", "nightfall", "When Shadow Trance procs (your next Shadow Bolt is instant), "
+    .. "purple art shows at both sides of your character, like a mage's proc.", nil, UpdateNightfall)
+  Box("Sound", "nightfallSound", "Play the game's proc sound with the Nightfall alert.", 18)
+  Box("Soulstone tracker", "ssTracker", "After you soulstone someone: their name and the 30 minutes left, "
+    .. "under the reminder icons.", nil, ResumeSoulstoneTrack)
+  Box("Announce summons", "summonAnnounce", "When you press Ritual of Summoning on your bar, one party or raid "
+    .. "line: \"Summoning <target>, please click the portal.\" Off unless you turn it on.")
+  local col2Y = y
+
+  -- Column 3: reminders
+  x, y = 560, -36
   Section("Reminders  |cff888888(icons when something is missing)|r")
   Box("Show reminders", "reminders", "Small icons on screen when something you'd want up is missing.", nil, RemindRefresh)
-  for _, r in ipairs(REMINDERS) do Box(r.label, r.key, nil, 18, RemindRefresh) end
+  for _, r in ipairs(REMINDERS) do
+    Box(r.label, r.key, nil, 18, RemindRefresh)
+    if r.key == "rShards" then
+      local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      t:SetPoint("TOPLEFT", x + 46, y - 4)
+      t:SetText("when fewer than")
+      local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
+      e:SetSize(32, 18)
+      e:SetPoint("TOPLEFT", x + 150, y)
+      e:SetAutoFocus(false)
+      e:SetNumeric(true)
+      e:SetMaxLetters(2)
+      local function Save(self)
+        db.shardMin = tonumber(self:GetText()) or db.shardMin or 5
+        self:SetText(tostring(db.shardMin))
+        Safe(RemindRefresh)
+      end
+      e:SetScript("OnEnterPressed", function(self) Save(self) self:ClearFocus() end)
+      e:SetScript("OnEditFocusLost", Save)
+      e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+      refreshers[#refreshers + 1] = function() e:SetText(tostring(db.shardMin or 5)) end
+      y = y - 22
+    end
+  end
   Box("Lock in place", "remindLocked", "Unlocked: drag the icons to move them. All of them show while this window is open so you can place them.",
     nil, RemindRefresh)
-  local col2Y = y
+  local col2Y = math.min(col2Y, y)
 
   -- Full width: Pet buttons. Rows = buttons (drag icon), columns = demons.
   x, y = 14, math.min(col1Y, col2Y) - 10
@@ -749,6 +1012,9 @@ end
 ---------------------------------------------------------------------------
 local function RefreshAll()
   Safe(UpdateSoulstone)
+  UpdateStoneButtons()
+  Safe(UpdateNightfall)
+  Safe(ResumeSoulstoneTrack)
   Safe(UpdatePetBar)
   Safe(UpdateMacroIcons)
   Safe(UpdateReminders)
@@ -782,6 +1048,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
     end
+    ssTrack:SetPoint("TOPLEFT", remind, "BOTTOMLEFT", 0, -8) -- the tracker sits under the reminders
     self:UnregisterEvent("ADDON_LOADED")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
@@ -791,11 +1058,14 @@ events:SetScript("OnEvent", function(self, event, arg1)
     self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
     self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
     RefreshAll()
-  elseif event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED"
-      or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+  elseif event == "UNIT_AURA" then
+    if arg1 == "player" then Safe(UpdateNightfall) end -- right away: a proc should show at once
+    QueueReminders()
+  elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()
   elseif event == "BAG_UPDATE_DELAYED" then
     Safe(UpdateSoulstone)
+    UpdateStoneButtons()
     Safe(UpdateMacroIcons)
     QueueReminders()
   elseif event == "UNIT_PET" and arg1 ~= "player" then
@@ -805,6 +1075,26 @@ events:SetScript("OnEvent", function(self, event, arg1)
   end
 end)
 GuardScripts(events, "events")
+
+-- Your own casts: the Soulstone tracker learns who you put your soulstone on.
+-- SENT gives the target's name, SUCCEEDED confirms the cast went off.
+local casts = CreateFrame("Frame")
+casts:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
+casts:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4)
+  if event == "UNIT_SPELLCAST_SENT" then
+    local target, spellID = a2, a4
+    if Hidden(spellID) or not SOULSTONE_USE[spellID] then return end
+    if Hidden(target) or not target or target == "" then target = UnitName("player") end
+    self.pending = target
+  elseif self.pending then
+    local spellID = a3 -- SUCCEEDED: unit, castGUID, spellID
+    if not Hidden(spellID) and SOULSTONE_USE[spellID] then
+      StartSoulstoneTrack(self.pending)
+      self.pending = nil
+    end
+  end
+end))
 
 -- Blocked actions: the game blames an addon when it touches something protected.
 -- If that's us, save the details (WarlockForeverDB.blocked) so we can fix it.

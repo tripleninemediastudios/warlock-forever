@@ -9,3 +9,10 @@
 - Reminders: Demon Armor, demon out, Soul Link, weapon oil/stone, Soulstone ready (each on/off in settings). Unlocked by default with a "Drag to move" hint; lock option in settings.
 - Drain Soul from any action bar button trims shards in the same press.
 - Pet Bar page: one row per Pet button with its drag icon and a drop-down per demon.
+- Healthstone, Spellstone and Firestone buttons (use, equip, or create; each can be turned off).
+- Nightfall alert: the game's purple Nightfall proc art at both sides of your character, optional sound.
+- Reminders: Soul Shards below a number you choose, no Infernal Stone, no Demonic Figurine.
+- Summon buttons for each demon, with Fel Domination first when you know it (optional).
+- Soulstone tracker: who has your soulstone and the time left (optional).
+- Optional party/raid line when you press Ritual of Summoning (off by default).
+- Settings window in three columns.
