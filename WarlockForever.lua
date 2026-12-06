@@ -6,7 +6,7 @@
 --    macro /run scripts, so this runs from a button: /click WarlockForeverShardTrim.
 -- 2. Soulstone: one button that uses your soulstone, or creates one if you have none.
 --    Drain Soul from your action bars trims too, in the same press.
--- 3. Pet bar: up to 6 buttons; you choose each one's ability per demon.
+-- 3. Pet 1-6: drag-to-bar macros whose ability you choose per demon.
 -- 4. Reminders for missing buffs and stones (each one optional).
 
 local ADDON = ...
@@ -27,7 +27,7 @@ local function Known(id)
   if IsPlayerSpell then return IsPlayerSpell(id) end
   return IsSpellKnown(id)
 end
-local defaults = { shardTrim = true, announce = true, petBar = true, petBarLocked = false }
+local defaults = { shardTrim = true, announce = true }
 local db
 
 local function Say(msg)
@@ -165,8 +165,8 @@ local function UpdateSoulstone()
 end
 
 ---------------------------------------------------------------------------
--- 3. Pet bar: up to 6 buttons. You pick what each button does for each demon
--- (Settings > Warlock Forever > Pet Bar); the bar switches with the demon you have out.
+-- 3. Pet 1-6: you pick what each one does for each demon
+-- (Settings > Warlock Forever > Pet Bar); it switches with the demon you have out.
 ---------------------------------------------------------------------------
 local PET_FAMILIES = { "Imp", "Voidwalker", "Succubus", "Felhunter" }
 local PET_ABILITIES = {
@@ -179,7 +179,6 @@ local PET_ABILITIES = {
 local PET_COMMANDS = { "PET_ACTION_ATTACK", "PET_ACTION_FOLLOW", "PET_ACTION_WAIT",
   "PET_MODE_PASSIVE", "PET_MODE_DEFENSIVE", "PET_MODE_AGGRESSIVE" }
 local PET_BUTTONS = 6
-local SIZE, GAP = 36, 4
 
 local function ChoiceLabel(choice)
   if not choice then return "(empty)" end
@@ -205,41 +204,14 @@ local function PetLayout(family)
   return layout
 end
 
-local bar = CreateFrame("Frame", "WarlockForeverPetBar", UIParent)
-bar:SetSize(SIZE, SIZE)
-bar:SetPoint("CENTER", 0, -180)
-bar:SetMovable(true)
-bar:SetClampedToScreen(true)
-
+-- Hidden buttons: nothing new appears on screen and no key bindings are touched.
+-- You drag "Pet 1-6" from the settings onto your own action bars; each is a macro
+-- that clicks one of these, and its icon follows the demon you have out.
 local petButtons = {}
 for i = 1, PET_BUTTONS do
-  local b = CreateFrame("Button", "WarlockForeverPet" .. i, bar, "SecureActionButtonTemplate")
-  b:SetSize(SIZE, SIZE)
-  b:RegisterForClicks("AnyDown")
-  b:RegisterForDrag("LeftButton")
-  b.icon = b:CreateTexture(nil, "ARTWORK")
-  b.icon:SetAllPoints()
-  b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  b:SetHighlightTexture("Interface\Buttons\ButtonHilight-Square", "ADD")
-  b.key = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
-  b.key:SetPoint("TOPRIGHT", -2, -2)
-  b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
-  b.cd:SetAllPoints()
-  b:SetScript("OnDragStart", function()
-    if db and not db.petBarLocked and IsShiftKeyDown() and not InCombatLockdown() then bar:StartMoving() end
-  end)
-  b:SetScript("OnDragStop", function()
-    bar:StopMovingOrSizing()
-    local point, _, rel, x, y = bar:GetPoint()
-    db.petBarPos = { point, rel, x, y }
-  end)
-  b:SetScript("OnEnter", function(self)
-    if not self.petSlot then return end
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetPetAction(self.petSlot)
-    GameTooltip:Show()
-  end)
-  b:SetScript("OnLeave", GameTooltip_Hide)
+  local b = CreateFrame("Button", "WarlockForeverPet" .. i, UIParent, "SecureActionButtonTemplate")
+  b:RegisterForClicks("AnyDown", "AnyUp")
+  b:Hide()
   petButtons[i] = b
 end
 
@@ -258,48 +230,13 @@ local function UpdatePetBar()
   if InCombatLockdown() or not db then return end
   local family = UnitExists("pet") and UnitCreatureFamily("pet")
   local layout = family and PET_ABILITIES[family] and PetLayout(family)
-  local shown = 0
   for i, b in ipairs(petButtons) do
     local slot, texture
     if layout and layout[i] then slot, texture = FindPetSlot(layout[i]) end
-    b.petSlot = slot
     b:SetAttribute("type", slot and "pet" or nil)
     b:SetAttribute("action", slot)
-    b.icon:SetTexture(texture)
-    if layout and layout[i] then
-      b:ClearAllPoints()
-      b:SetPoint("LEFT", shown * (SIZE + GAP), 0)
-      shown = shown + 1
-      b:Show()
-    else
-      b:Hide()
-    end
-    local key = GetBindingKey("CLICK WarlockForeverPet" .. i .. ":LeftButton")
-    b.key:SetText(key and GetBindingText(key, true) or "")
+    b.texture = texture
   end
-  bar:SetWidth(math.max(SIZE, shown * (SIZE + GAP) - GAP))
-  bar:SetShown(db.petBar and shown > 0)
-end
-
-local function UpdatePetCooldowns()
-  for _, b in ipairs(petButtons) do
-    if b.petSlot then
-      local start, duration, enable = GetPetActionCooldown(b.petSlot)
-      CooldownFrame_Set(b.cd, start, duration, enable)
-    else
-      b.cd:Clear()
-    end
-  end
-end
-
----------------------------------------------------------------------------
--- Key bindings (Options > Key Bindings > AddOns > Warlock Forever)
----------------------------------------------------------------------------
-BINDING_HEADER_WARLOCKFOREVER = "Warlock Forever"
-_G["BINDING_NAME_CLICK WarlockForeverShardTrim:LeftButton"] = "Shard Trim"
-_G["BINDING_NAME_CLICK WarlockForeverSoulstone:LeftButton"] = "Soulstone (use or create)"
-for i = 1, PET_BUTTONS do
-  _G["BINDING_NAME_CLICK WarlockForeverPet" .. i .. ":LeftButton"] = "Pet ability " .. i
 end
 
 ---------------------------------------------------------------------------
@@ -441,7 +378,7 @@ local ACTIONS = {
 for i = 1, PET_BUTTONS do
   ACTIONS[#ACTIONS + 1] = { key = "pet" .. i, label = "Pet " .. i, macro = "WLF Pet " .. i,
     body = "/click WarlockForeverPet" .. i,
-    icon = function() return petButtons[i].icon:GetTexture() or "INV_Misc_QuestionMark" end }
+    icon = function() return petButtons[i].texture or "INV_Misc_QuestionMark" end }
 end
 
 local function MacroIcon(a) return a.icon() or "INV_Misc_QuestionMark" end
@@ -510,19 +447,17 @@ local function BuildPanel()
 
   AddCheck(-48, "shardTrim", "Shard Trim: keep Soul Shards in your soul bag")
   AddCheck(-76, "announce", "Chat line when shards are moved or deleted")
-  AddCheck(-104, "petBar", "Show the pet bar", UpdatePetBar)
-  AddCheck(-132, "petBarLocked", "Lock the pet bar (unlocked: Shift-drag to move)")
 
   local rhead = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  rhead:SetPoint("TOPLEFT", 16, -290)
+  rhead:SetPoint("TOPLEFT", 16, -226)
   rhead:SetText("Reminders (icons when something is missing; Shift-drag them to move)")
-  AddCheck(-312, "reminders", "Show reminders", UpdateReminders)
+  AddCheck(-248, "reminders", "Show reminders", UpdateReminders)
   for i, r in ipairs(REMINDERS) do
-    AddCheck(-312 - i * 28, r.key, r.label, UpdateReminders, 40)
+    AddCheck(-248 - i * 28, r.key, r.label, UpdateReminders, 40)
   end
 
   local head = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  head:SetPoint("TOPLEFT", 16, -176)
+  head:SetPoint("TOPLEFT", 16, -112)
   head:SetText("Drag to your action bar")
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   note:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
@@ -531,7 +466,7 @@ local function BuildPanel()
   for i, a in ipairs(ACTIONS) do
     local b = CreateFrame("Button", nil, panel)
     b:SetSize(40, 40)
-    b:SetPoint("TOPLEFT", 16 + (i - 1) * 56, -214)
+    b:SetPoint("TOPLEFT", 16 + (i - 1) * 56, -150)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
@@ -572,7 +507,7 @@ local function BuildPanel()
   pnote:SetWidth(600)
   pnote:SetJustifyH("LEFT")
   pnote:SetText("Pick what each button does for each demon. Left-click a box for the next choice, right-click for the previous. "
-    .. "The bar shows the row for the demon you have out; empty buttons are hidden. Bind keys under Key Bindings > AddOns.")
+    .. "Drag Pet 1-6 from the main page onto your action bars; each one uses the row for the demon you have out.")
 
   local cells = {}
   local CELL_W, ROW_H, LEFT = 88, 30, 96
@@ -648,7 +583,6 @@ end
 local function RefreshAll()
   Safe(UpdateSoulstone)
   Safe(UpdatePetBar)
-  Safe(UpdatePetCooldowns)
   Safe(UpdateMacroIcons)
   Safe(UpdateReminders)
 end
@@ -666,10 +600,6 @@ events:SetScript("OnEvent", function(self, event, arg1)
     for k, v in pairs(defaults) do
       if db[k] == nil then db[k] = v end
     end
-    if db.petBarPos then
-      bar:ClearAllPoints()
-      bar:SetPoint(db.petBarPos[1], UIParent, db.petBarPos[2], db.petBarPos[3], db.petBarPos[4])
-    end
     if db.remindPos then
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
@@ -677,13 +607,11 @@ events:SetScript("OnEvent", function(self, event, arg1)
     self:UnregisterEvent("ADDON_LOADED")
     Safe(BuildPanel)
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
-      "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET", "UPDATE_BINDINGS", "PET_BAR_UPDATE_COOLDOWN",
+      "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "UNIT_AURA", "UNIT_INVENTORY_CHANGED", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
       self:RegisterEvent(e)
     end
     RefreshAll()
-  elseif event == "PET_BAR_UPDATE_COOLDOWN" then
-    Safe(UpdatePetCooldowns)
   elseif event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" then
     if arg1 == "player" or arg1 == "pet" then Safe(UpdateReminders) end
   elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
@@ -714,21 +642,12 @@ SlashCmdList.WARLOCKFOREVER = function(msg)
   elseif msg == "quiet" then
     db.announce = not db.announce
     Say("Shard Trim chat message " .. OnOff(db.announce))
-  elseif msg == "pet" then
-    if InCombatLockdown() then return Say("can't change the pet bar in combat.") end
-    db.petBar = not db.petBar
-    Say("pet bar " .. OnOff(db.petBar))
-    Safe(UpdatePetBar)
-  elseif msg == "lock" then
-    db.petBarLocked = not db.petBarLocked
-    Say("pet bar " .. (db.petBarLocked and "locked" or "unlocked (Shift-drag to move)"))
   elseif msg == "" then
     OpenSettings()
   else
-    Say("Shard Trim " .. OnOff(db.shardTrim) .. ", pet bar " .. OnOff(db.petBar))
-    Say("/wlf: settings window. /wlf trim | quiet | pet | lock | help")
+    Say("Shard Trim " .. OnOff(db.shardTrim))
+    Say("/wlf: settings window. /wlf trim | quiet | help")
     Say("Drain Soul macro: /click WarlockForeverShardTrim above /cast Drain Soul(Rank 1).")
     Say("Soulstone macro: /click WarlockForeverSoulstone (uses your soulstone, or creates one).")
-    Say("Key bindings: Options > Key Bindings > AddOns > Warlock Forever.")
   end
 end
