@@ -295,17 +295,17 @@ end
 local SHADOW_TRANCE = 17941
 local NIGHTFALL_ART = 449492 -- Textures\SpellActivationOverlays\Nightfall
 local nightfall = CreateFrame("Frame", nil, UIParent)
-nightfall:SetSize(256, 256)
+nightfall:SetSize(220, 220)
 nightfall:SetPoint("CENTER")
 nightfall:SetFrameStrata("BACKGROUND")
 nightfall:Hide()
 do
   local left = nightfall:CreateTexture(nil, "ARTWORK")
-  left:SetSize(128, 256)
+  left:SetSize(110, 220)
   left:SetPoint("RIGHT", nightfall, "LEFT")
   left:SetTexture(NIGHTFALL_ART)
   local right = nightfall:CreateTexture(nil, "ARTWORK")
-  right:SetSize(128, 256)
+  right:SetSize(110, 220)
   right:SetPoint("LEFT", nightfall, "RIGHT")
   right:SetTexture(NIGHTFALL_ART)
   right:SetTexCoord(1, 0, 0, 1) -- mirrored
