@@ -1071,24 +1071,33 @@ local function BuildPanel()
   Box("Nightfall alert", "nightfall", "When Shadow Trance procs (your next Shadow Bolt is instant), "
     .. "purple art shows at both sides of your character, like a mage's proc.", nil, UpdateNightfall)
   Box("Sound", "nightfallSound", "Play the game's proc sound with the Nightfall alert.", 18)
-  -- A small live preview in the window, so the real art never covers the settings.
-  local mini = CreateFrame("Frame", nil, o)
-  mini:SetSize(84, 62)
-  mini:SetPoint("TOPLEFT", x + 176, y + 4)
+  -- The style picker, with a small live preview under it: your own character seen from
+  -- behind, with the art around it, so the real art never covers the settings.
+  local mini, MiniRefresh
+  Dropdown(150, x + 18, y, function()
+    return { { "sides", "Both sides" }, { "top", "Across the top" }, { "both", "Sides and top" } }
+  end, function() return db.nightfallStyle end, function(v)
+    db.nightfallStyle = v
+    Safe(UpdateNightfall)
+    Safe(MiniRefresh)
+  end)
+  y = y - 30
+  mini = CreateFrame("Frame", nil, o)
+  mini:SetSize(170, 104)
+  mini:SetPoint("TOPLEFT", x + 18, y)
   do
     local bg = mini:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.45)
-    local you = mini:CreateTexture(nil, "ARTWORK") -- where your character stands
-    you:SetSize(14, 14)
-    you:SetPoint("CENTER", 0, -6)
-    you:SetTexture(GetSpellTexture(SHADOW_TRANCE) or 136223)
-    you:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     local center = CreateFrame("Frame", nil, mini)
-    center:SetSize(36, 36)
-    center:SetPoint("CENTER", 0, -6)
-    local glow = CreateFrame("Frame", nil, mini) -- holds the art, so it can pulse as one
+    center:SetSize(64, 64)
+    center:SetPoint("BOTTOM", 0, 6)
+    local model = CreateFrame("PlayerModel", nil, mini)
+    model:SetAllPoints(center)
+    mini.model = model
+    local glow = CreateFrame("Frame", nil, mini) -- holds the art, so it pulses as one
     glow:SetAllPoints()
+    glow:SetFrameLevel(model:GetFrameLevel() + 1)
     local function Art(w, h, ...)
       local t = glow:CreateTexture(nil, "ARTWORK")
       t:SetSize(w, h)
@@ -1096,10 +1105,10 @@ local function BuildPanel()
       t:SetTexture(NIGHTFALL_ART)
       return t
     end
-    mini.left = Art(18, 36, "RIGHT", center, "LEFT")
-    mini.right = Art(18, 36, "LEFT", center, "RIGHT")
+    mini.left = Art(32, 64, "RIGHT", center, "LEFT")
+    mini.right = Art(32, 64, "LEFT", center, "RIGHT")
     mini.right:SetTexCoord(1, 0, 0, 1)
-    mini.top = Art(36, 18, "BOTTOM", center, "TOP")
+    mini.top = Art(64, 32, "BOTTOM", center, "TOP")
     mini.top:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
     local pulse = glow:CreateAnimationGroup()
     pulse:SetLooping("BOUNCE")
@@ -1110,12 +1119,19 @@ local function BuildPanel()
     mini:SetScript("OnShow", function() pulse:Play() end)
     mini:SetScript("OnHide", function() pulse:Stop() end)
   end
-  local function MiniRefresh()
+  MiniRefresh = function()
     local style = db.nightfallStyle or "sides"
     local sides, top = style ~= "top", style ~= "sides"
     mini.left:SetShown(sides)
     mini.right:SetShown(sides)
     mini.top:SetShown(top)
+    -- your character, turned to face away (as you see it in game)
+    local m = mini.model
+    m:ClearModel()
+    m:SetUnit("player")
+    m:SetFacing(math.pi)
+    m:SetPortraitZoom(0)
+    m:SetCamDistanceScale(1.1)
   end
   refreshers[#refreshers + 1] = MiniRefresh
   mini:SetScript("OnEnter", function(self)
@@ -1123,14 +1139,7 @@ local function BuildPanel()
   end)
   mini:SetScript("OnLeave", GameTooltip_Hide)
   mini:EnableMouse(true)
-  Dropdown(150, x + 18, y, function()
-    return { { "sides", "Both sides" }, { "top", "Across the top" }, { "both", "Sides and top" } }
-  end, function() return db.nightfallStyle end, function(v)
-    db.nightfallStyle = v
-    Safe(UpdateNightfall)
-    Safe(MiniRefresh)
-  end)
-  y = y - 40
+  y = y - 110
   Box("Soulstone tracker", "ssTracker", "After you soulstone someone: their name and the 30 minutes left, "
     .. "on the Soulstone bar in the tracker.", nil, RemindRefresh)
   Box("Announce summons", "summonAnnounce", "When you press Ritual of Summoning on your bar, one party or raid "
