@@ -3,7 +3,7 @@
 A small World of Warcraft addon with helpers for warlocks. Final name to be decided.
 
 ## Features
-- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in the soul bag's last slot in that same press, so the new shard has room. Never touches any other bag. Optional (off by default): also on Shadowburn.
+- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in the soul bag's last slot in that same press, so the new shard has room. Never touches any other bag.
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
 - **Pet 1-4:** drag them from the settings onto your own action bars. In Settings > Warlock Forever > Pet Bar you pick what each one does for each demon (abilities or pet commands); they switch with the demon you have out. No extra bar on screen and no key bindings changed.
 - **Reminders:** icons when something is missing: Demon Armor or Skin, no demon out, Soul Link, weapon oil or stone, Soulstone ready to use or make. Each one on or off in the settings. Unlocked at first: drag them where you want (they all show while the settings window is open), then tick "Lock reminders in place".

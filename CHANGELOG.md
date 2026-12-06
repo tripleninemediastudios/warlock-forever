@@ -2,7 +2,6 @@
 
 ## Unreleased
 - Shard Trim: on Drain Soul with a full soul bag, deletes the shard in its last slot. Only ever touches the soul bag.
-- Optional Shadowburn trigger under Shard Trim (off by default).
 - Soulstone button: use or create in one press.
 - /wlf commands.
 - Settings window with options and drag-to-bar icons (each makes a character macro).
