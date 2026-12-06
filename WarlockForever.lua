@@ -353,10 +353,14 @@ end
 local function UpdateNightfall()
   if not db then return end
   NightfallStyle()
-  local up = (db.nightfall and HasShadowTrance()) or nightfall.preview
+  -- While the settings are open it shows (silently) so you can see your choice; raised
+  -- above the window so it isn't hidden behind it. Clicks pass through it either way.
+  local proc = HasShadowTrance()
+  local up = db.nightfall and (proc or nightfall.preview)
+  nightfall:SetFrameStrata(nightfall.preview and "FULLSCREEN_DIALOG" or "BACKGROUND")
   if up and not nightfall:IsShown() then
     nightfall:Show()
-    if db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
+    if proc and db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
       PlaySound(SOUNDKIT.UI_POWER_AURA_GENERIC, "SFX")
     end
   elseif not up and nightfall:IsShown() then
@@ -1074,13 +1078,7 @@ local function BuildPanel()
     return { { "sides", "Both sides" }, { "top", "Across the top" }, { "both", "Sides and top" } }
   end, function() return db.nightfallStyle end, function(v)
     db.nightfallStyle = v
-    -- show it for 2 seconds so you can see the choice
-    nightfall.preview = true
-    Safe(UpdateNightfall)
-    C_Timer.After(2, function()
-      nightfall.preview = nil
-      Safe(UpdateNightfall)
-    end)
+    Safe(UpdateNightfall) -- it's showing while the settings are open
   end)
   y = y - 30
   Box("Soulstone tracker", "ssTracker", "After you soulstone someone: their name and the 30 minutes left, "
@@ -1201,10 +1199,14 @@ local function BuildPanel()
   o:SetScript("OnShow", function()
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
+    nightfall.preview = true
+    Safe(UpdateNightfall)
   end)
   o:SetScript("OnHide", function()
     remind.preview = false
     Safe(UpdateReminders)
+    nightfall.preview = nil
+    Safe(UpdateNightfall)
   end)
   GuardScripts(o, "settings", true) -- every button and box in the window, errors stay quiet
 end
