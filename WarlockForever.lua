@@ -945,6 +945,7 @@ local function BuildPanel()
     local line = o:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(0.58, 0.40, 0.85, 0.55)
     line:SetSize(width or 250, 1)
+    if PixelUtil then PixelUtil.SetHeight(line, 1) end -- a crisp 1-pixel line at any UI scale
     line:SetPoint("TOPLEFT", x, y - 16)
     y = y - 24
   end
@@ -1292,7 +1293,21 @@ local function BuildPanel()
   y = y - 34
 
   o:SetHeight(-y)
+  -- Any screen size or UI scale: when the window is taller or wider than the screen,
+  -- it shrinks to fit (never grows past its normal size).
+  o.Fit = function()
+    local sw, sh = UIParent:GetWidth() - 20, UIParent:GetHeight() - 20
+    o:SetScale(math.min(1, sw / o:GetWidth(), sh / o:GetHeight()))
+  end
+  local watch = CreateFrame("Frame", nil, o) -- only listens while the window is open
+  watch:SetScript("OnShow", function(self)
+    self:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    self:RegisterEvent("UI_SCALE_CHANGED")
+  end)
+  watch:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
+  watch:SetScript("OnEvent", function() C_Timer.After(0.2, function() Safe(o.Fit) end) end)
   o:SetScript("OnShow", function()
+    Safe(o.Fit)
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
   end)
