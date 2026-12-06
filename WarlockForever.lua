@@ -648,7 +648,9 @@ local function BuildPanel()
   end
 end
 
+local panelError
 local function OpenSettings()
+  if panelError then return Say("settings window failed to build: " .. panelError) end
   if settingsCategory then
     Settings.OpenToCategory(settingsCategory:GetID())
   elseif InterfaceOptionsFrame_OpenToCategory then
@@ -696,7 +698,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
     end
     self:UnregisterEvent("ADDON_LOADED")
-    Safe(BuildPanel)
+    local ok, err = pcall(BuildPanel)
+    if not ok then panelError = tostring(err) Say("settings window failed to build: " .. panelError) end
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
