@@ -38,8 +38,8 @@ The game won't let a macro `/run` script delete items, so the Drain Soul macro c
 
 **Branches and releases (same process as Simple Session Tracker):**
 - `main`: released code only. Never commit to it directly.
-- `dev`: where all work happens. Every push builds a test zip (GitHub Actions, nothing uploaded).
-- `feature/<name>`: for a bigger change that should be tested on its own; branched off `dev`, merged back into `dev`.
+- `dev`: what Jack plays (dev-install.cmd installs from it). Every push builds a test zip (GitHub Actions, nothing uploaded).
+- `feature/<name>`: every new feature or change starts here, branched off `dev`; merged into `dev` (and installed) for Jack to see and test.
 - `hotfix/<version>`: an urgent fix for a released version; branched off `main`, released, then `main` merged back into `dev`.
 - Changes go under `## Unreleased` in CHANGELOG.md as they are made.
 - Release only when Jack says he is happy: PR `dev` -> `main`, set the changelog heading to the version, merge, tag `vX.Y.Z` on main. The tag builds the zip and the GitHub release (and uploads to CurseForge once the project ID and CF_API_KEY are set). Versions bump the patch number (1.0.1, 1.0.2...).
