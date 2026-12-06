@@ -309,6 +309,13 @@ do
   right:SetPoint("LEFT", nightfall, "RIGHT")
   right:SetTexture(NIGHTFALL_ART)
   right:SetTexCoord(1, 0, 0, 1) -- mirrored
+  -- the same art turned on its side: one horizontal band across the top
+  local top = nightfall:CreateTexture(nil, "ARTWORK")
+  top:SetSize(220, 110)
+  top:SetPoint("BOTTOM", nightfall, "TOP")
+  top:SetTexture(NIGHTFALL_ART)
+  top:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0) -- rotated a quarter turn, the bright edge facing down
+  nightfall.left, nightfall.right, nightfall.top = left, right, top
   -- fade in, then a soft pulse while it's up
   local fade = nightfall:CreateAnimationGroup()
   local a = fade:CreateAnimation("Alpha")
@@ -333,9 +340,20 @@ local function HasShadowTrance()
   return false
 end
 
+-- Which art shows: "sides" (left and right), "top" (one band across the top) or "both".
+defaults.nightfallStyle = "sides"
+local function NightfallStyle()
+  local style = db and db.nightfallStyle or "sides"
+  local sides, top = style ~= "top", style ~= "sides"
+  nightfall.left:SetShown(sides)
+  nightfall.right:SetShown(sides)
+  nightfall.top:SetShown(top)
+end
+
 local function UpdateNightfall()
   if not db then return end
-  local up = db.nightfall and HasShadowTrance()
+  NightfallStyle()
+  local up = (db.nightfall and HasShadowTrance()) or nightfall.preview
   if up and not nightfall:IsShown() then
     nightfall:Show()
     if db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
@@ -1052,6 +1070,19 @@ local function BuildPanel()
   Box("Nightfall alert", "nightfall", "When Shadow Trance procs (your next Shadow Bolt is instant), "
     .. "purple art shows at both sides of your character, like a mage's proc.", nil, UpdateNightfall)
   Box("Sound", "nightfallSound", "Play the game's proc sound with the Nightfall alert.", 18)
+  Dropdown(150, x + 18, y, function()
+    return { { "sides", "Both sides" }, { "top", "Across the top" }, { "both", "Sides and top" } }
+  end, function() return db.nightfallStyle end, function(v)
+    db.nightfallStyle = v
+    -- show it for 2 seconds so you can see the choice
+    nightfall.preview = true
+    Safe(UpdateNightfall)
+    C_Timer.After(2, function()
+      nightfall.preview = nil
+      Safe(UpdateNightfall)
+    end)
+  end)
+  y = y - 30
   Box("Soulstone tracker", "ssTracker", "After you soulstone someone: their name and the 30 minutes left, "
     .. "on the Soulstone bar in the tracker.", nil, RemindRefresh)
   Box("Announce summons", "summonAnnounce", "When you press Ritual of Summoning on your bar, one party or raid "
