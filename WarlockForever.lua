@@ -1071,7 +1071,7 @@ local function BuildPanel()
   Box("Nightfall alert", "nightfall", "When Shadow Trance procs (your next Shadow Bolt is instant), "
     .. "purple art shows at both sides of your character, like a mage's proc.", nil, UpdateNightfall)
   Box("Sound", "nightfallSound", "Play the game's proc sound with the Nightfall alert.", 18)
-  -- The style picker, with a small live preview under it: your own character seen from
+  -- The style picker, with a small live preview under it: a Noggenfogger skeleton seen from
   -- behind, with the art around it, so the real art never covers the settings.
   local mini, MiniRefresh
   Dropdown(150, x + 18, y, function()
