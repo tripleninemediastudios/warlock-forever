@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Shard Trim: moves stray Soul Shards into the soul bag, deletes ones that can't fit, frees the last slot of a full soul bag (for a Drain Soul macro).
+- Shard Trim: on Drain Soul with a full soul bag, deletes the shard in its last slot. Only ever touches the soul bag.
 - Soulstone button: use or create in one press.
 - /wlf commands.
 - Settings window with options and drag-to-bar icons (each makes a character macro).

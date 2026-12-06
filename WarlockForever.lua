@@ -1,11 +1,11 @@
+
+
 -- Warlock Forever (working name): small helpers for warlocks.
 --
--- 1. Shard Trim: keeps Soul Shards out of your other bags. Moves stray shards into the
---    soul bag, deletes ones that can't fit, and frees the soul bag's last slot when it
---    is full so the next Drain Soul shard lands there. The game blocks item deletes from
---    macro /run scripts, so this runs from a button: /click WarlockForeverShardTrim.
+-- 1. Shard Trim: when you cast Drain Soul (any rank) from an action bar and your soul
+--    bag is full, deletes the Soul Shard in the soul bag's last slot in that same press,
+--    so the new shard has room. Never touches your other bags.
 -- 2. Soulstone: one button that uses your soulstone, or creates one if you have none.
---    Drain Soul from your action bars trims too, in the same press.
 -- 3. Pet 1-4: drag-to-bar macros whose ability you choose per demon.
 -- 4. Reminders for missing buffs and stones (each one optional).
 
@@ -57,57 +57,26 @@ local function DeleteAt(bag, slot)
   ClearCursor()
 end
 
+-- Only ever touches the soul bag: when every soul bag is full, deletes the one
+-- Soul Shard in the last slot so the next shard has room. Other bags are never touched.
 local function TrimShards()
   if not (db and db.shardTrim) or GetCursorInfo() then return end
-  local soulBags, normalBags = {}, { 0 }
+  local soulBags = {}
   for bag = FIRST_BAG, LAST_BAG do
     if C.GetContainerNumSlots(bag) > 0 then
-      if IsSoulBag(bag) then soulBags[#soulBags + 1] = bag else normalBags[#normalBags + 1] = bag end
+      local soul, free = IsSoulBag(bag)
+      if soul then
+        if free > 0 then return end -- there is room: nothing to do
+        soulBags[#soulBags + 1] = bag
+      end
     end
   end
-  if #soulBags == 0 then return end
-
-  local emptySlots = {}
   for _, bag in ipairs(soulBags) do
-    for slot = 1, C.GetContainerNumSlots(bag) do
-      if not C.GetContainerItemID(bag, slot) then emptySlots[#emptySlots + 1] = { bag, slot } end
+    local slot = C.GetContainerNumSlots(bag)
+    if C.GetContainerItemID(bag, slot) == SHARD_ID and DeleteAt(bag, slot) then
+      if db.announce then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
+      return
     end
-  end
-
-  -- Stray shards in normal bags: into the soul bag if there is room, else deleted.
-  local moved, deleted = 0, 0
-  for _, bag in ipairs(normalBags) do
-    for slot = 1, C.GetContainerNumSlots(bag) do
-      if C.GetContainerItemID(bag, slot) == SHARD_ID then
-        local dest = table.remove(emptySlots, 1)
-        if dest then
-          C.PickupContainerItem(bag, slot)
-          C.PickupContainerItem(dest[1], dest[2])
-          ClearCursor()
-          moved = moved + 1
-        elseif DeleteAt(bag, slot) then
-          deleted = deleted + 1
-        end
-      end
-    end
-  end
-
-  -- Soul bag full: free its last slot for the next shard.
-  if #emptySlots == 0 then
-    for _, bag in ipairs(soulBags) do
-      local slot = C.GetContainerNumSlots(bag)
-      if C.GetContainerItemID(bag, slot) == SHARD_ID and DeleteAt(bag, slot) then
-        deleted = deleted + 1
-        break -- one free slot is enough
-      end
-    end
-  end
-
-  if db.announce and (moved > 0 or deleted > 0) then
-    local parts = {}
-    if moved > 0 then parts[#parts + 1] = "moved " .. moved .. " into the soul bag" end
-    if deleted > 0 then parts[#parts + 1] = "deleted " .. deleted end
-    Say("Soul Shards: " .. table.concat(parts, ", ") .. ".")
   end
 end
 
@@ -466,8 +435,8 @@ local function BuildPanel()
   title:SetPoint("TOPLEFT", 16, -16)
   title:SetText("Warlock Forever")
 
-  AddCheck(-48, "shardTrim", "Shard Trim: keep Soul Shards in your soul bag")
-  AddCheck(-76, "announce", "Chat line when shards are moved or deleted")
+  AddCheck(-48, "shardTrim", "Shard Trim: on Drain Soul, if the soul bag is full, delete its last shard")
+  AddCheck(-76, "announce", "Chat line when a shard is deleted")
 
   local rhead = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   rhead:SetPoint("TOPLEFT", 16, -226)
