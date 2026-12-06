@@ -5,7 +5,7 @@ A small World of Warcraft addon with helpers for warlocks. Final name to be deci
 ## Features
 - **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in the soul bag's last slot in that same press, so the new shard has room. Never touches any other bag.
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
-- **Pet 1-4:** on the Pet Bar settings page, each row is one Pet button (drag its icon onto your action bar) with a drop-down per demon (Imp, Voidwalker, Succubus, Felhunter) to pick its ability or pet command. The button uses the ability for the demon you have out.
+- **Pet 1-4:** in the settings window, each row is one Pet button (drag its icon onto your action bar) with a drop-down per demon (Imp, Voidwalker, Succubus, Felhunter) to pick its ability or pet command. The button uses the ability for the demon you have out.
 - **Reminders:** icons when something is missing: Demon Armor or Skin, no demon out, Soul Link, weapon oil or stone, Soulstone ready to use or make. Each one on or off in the settings. Unlocked at first: drag them where you want (they all show while the settings window is open), then tick "Lock reminders in place".
 
 ## Macros
@@ -22,7 +22,7 @@ The shard is deleted when you start the cast, so a cast that doesn't kill still 
 Soulstone: `/click WarlockForeverSoulstone`.
 
 ## Drag to your bar
-The settings window (`/wlf`, or Options > AddOns > Warlock Forever) has icons for Drain Soul, Shard Trim, Soulstone and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro (named WLF ...); Soulstone and pet icons follow what the button will do.
+The settings window (`/wlf`, a small window like Simple Session Tracker's) has icons for Drain Soul, Shard Trim, Soulstone and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro (named WLF ...); Soulstone and pet icons follow what the button will do.
 
 ## Commands
 - `/wlf`: open the settings window (`/wlf help` for status and help)

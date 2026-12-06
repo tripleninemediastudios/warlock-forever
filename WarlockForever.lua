@@ -468,62 +468,96 @@ local function UpdateMacroIcons()
 end
 
 ---------------------------------------------------------------------------
--- Settings window (Options > AddOns > Warlock Forever, or /wlf)
+-- Settings window (/wlf): its own small window in the same flat style as
+-- Simple Session Tracker. Built on first open only, so it costs nothing until used.
 ---------------------------------------------------------------------------
-local panel = CreateFrame("Frame")
-panel.name = "Warlock Forever"
-local settingsCategory
-local checks = {}
+local panel
+local panelError
 
-local function AddCheck(y, key, label, onChange, x)
-  local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-  cb:SetPoint("TOPLEFT", x or 16, y)
-  local text = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-  text:SetText(label)
-  cb:SetScript("OnClick", function(self)
-    db[key] = self:GetChecked() and true or false
-    if onChange then Safe(onChange) end
-  end)
-  checks[key] = cb
+local function Tip(owner, title, text)
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  GameTooltip:SetText(title)
+  if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+  GameTooltip:Show()
 end
 
 local function BuildPanel()
-  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-  title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText("Warlock Forever")
+  local o = CreateFrame("Frame", "WarlockForeverOptions", UIParent)
+  panel = o
+  o:SetSize(700, 400) -- height set at the end
+  o:SetPoint("CENTER")
+  o:SetFrameStrata("HIGH")
+  o:SetToplevel(true)
+  o:SetClampedToScreen(true)
+  o:SetMovable(true)
+  o:EnableMouse(true)
+  o:RegisterForDrag("LeftButton")
+  o:SetScript("OnDragStart", o.StartMoving)
+  o:SetScript("OnDragStop", o.StopMovingOrSizing)
+  o:Hide()
 
-  AddCheck(-48, "shardTrim", "Shard Trim: on Drain Soul, if the soul bag is full, delete its last shard")
-  AddCheck(-76, "announce", "Chat line when a shard is deleted")
+  local bg = o:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0.06, 0.06, 0.07, 0.95)
+  local head = o:CreateTexture(nil, "ARTWORK")
+  head:SetPoint("TOPLEFT")
+  head:SetPoint("TOPRIGHT")
+  head:SetHeight(26)
+  head:SetColorTexture(0.12, 0.12, 0.14, 1)
+  local title = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("TOPLEFT", 10, -7)
+  title:SetText("Warlock Forever settings")
+  -- flat X (not on Blizzard's Esc list: that taints the game's Esc handling)
+  local close = CreateFrame("Button", nil, o)
+  close:SetSize(22, 22)
+  close:SetPoint("TOPRIGHT", -4, -2)
+  local cx = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  cx:SetPoint("CENTER")
+  cx:SetText("X")
+  close:SetScript("OnClick", function() o:Hide() end)
+  close:SetScript("OnEnter", function(self) cx:SetTextColor(1, 0.3, 0.3) Tip(self, "Close", "Open again with /wlf.") end)
+  close:SetScript("OnLeave", function() cx:SetTextColor(1, 1, 1) GameTooltip:Hide() end)
 
-  local rhead = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  rhead:SetPoint("TOPLEFT", 16, -226)
-  rhead:SetText("Reminders (icons when something is missing)")
-  -- While this page is open and the reminders are unlocked, every turned-on reminder
-  -- shows so you can drag them into place.
-  local function RemindRefresh()
-    remind.preview = panel:IsVisible() and not db.remindLocked
-    UpdateReminders()
+  local y, x = -36, 14
+  local refreshers = {}
+  local function Section(text)
+    local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    h:SetPoint("TOPLEFT", x, y)
+    h:SetText(text)
+    y = y - 16
   end
-  AddCheck(-248, "reminders", "Show reminders", RemindRefresh)
-  for i, r in ipairs(REMINDERS) do
-    AddCheck(-248 - i * 28, r.key, r.label, RemindRefresh, 40)
+  local function Box(label, key, tip, indent, after)
+    local cb = CreateFrame("CheckButton", nil, o, "UICheckButtonTemplate")
+    cb:SetSize(24, 24)
+    cb:SetPoint("TOPLEFT", x + (indent or 0), y)
+    local t = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    t:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+    t:SetText(label)
+    cb:SetScript("OnClick", function(self)
+      db[key] = self:GetChecked() and true or false
+      if after then Safe(after) end
+    end)
+    if tip then
+      cb:SetScript("OnEnter", function(self) Tip(self, label, tip) end)
+      cb:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    refreshers[#refreshers + 1] = function() cb:SetChecked(db[key]) end
+    y = y - 24
+    return cb
   end
-  AddCheck(-248 - (#REMINDERS + 1) * 28, "remindLocked",
-    "Lock reminders in place (unlocked: drag them to move)", RemindRefresh)
-  panel:SetScript("OnHide", function() remind.preview = false Safe(UpdateReminders) end)
 
   -- Icon you drag onto an action bar (or click, then click a bar slot).
-  local function DragButton(parent, a, x, y, showLabel)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(40, 40)
-    b:SetPoint("TOPLEFT", x, y)
+  local function DragButton(a, bx, by, showLabel)
+    local b = CreateFrame("Button", nil, o)
+    b:SetSize(36, 36)
+    b:SetPoint("TOPLEFT", bx, by)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     if showLabel then
-      local label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-      label:SetPoint("TOP", b, "BOTTOM", 0, -4)
+      local label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      label:SetPoint("TOP", b, "BOTTOM", 0, -3)
       label:SetText(a.label)
     end
     b:RegisterForDrag("LeftButton")
@@ -531,86 +565,89 @@ local function BuildPanel()
     b:SetScript("OnClick", function() Safe(PickupAction, a) end)
     b.Refresh = function(self)
       local icon = a.panelIcon and a.panelIcon() or MacroIcon(a)
-      self.icon:SetTexture(type(icon) == "string" and not icon:find("\\") and ("Interface\\Icons\\" .. icon) or icon)
+      if type(icon) == "string" and not icon:find("\\") then icon = "Interface\\Icons\\" .. icon end
+      self.icon:SetTexture(icon)
     end
-    b:SetScript("OnShow", function(self) Safe(self.Refresh, self) end)
-    b:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(a.label)
-      GameTooltip:AddLine("Drag to an action bar (or click, then click a bar slot).", 1, 1, 1, true)
-      GameTooltip:Show()
-    end)
+    b:SetScript("OnEnter", function(self) Tip(self, a.label, "Drag onto an action bar (or click it, then click a bar slot).") end)
     b:SetScript("OnLeave", GameTooltip_Hide)
+    refreshers[#refreshers + 1] = function() b:Refresh() end
     return b
   end
 
-  -- Drop-down list. options() returns { { value, text }, ... }; get/set read and save the choice.
-  local function Dropdown(parent, width, x, y, options, get, set)
-    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+  -- Drop-down list: options() returns { { value, text }, ... }.
+  local function Dropdown(width, dx, dy, options, get, set)
+    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, o, "WowStyle1DropdownTemplate")
     if not ok or not dd or not dd.SetupMenu then return nil end
-    dd:SetPoint("TOPLEFT", x, y)
+    dd:SetPoint("TOPLEFT", dx, dy)
     dd:SetWidth(width)
     dd:SetupMenu(function(_, root)
-      for _, o in ipairs(options()) do
-        root:CreateRadio(o[2], function() return (get() or false) == o[1] end, function()
+      for _, opt in ipairs(options()) do
+        root:CreateRadio(opt[2], function() return (get() or false) == opt[1] end, function()
           if InCombatLockdown() then return Say("can't change that in combat.") end
-          set(o[1])
+          set(opt[1])
         end)
       end
     end)
+    refreshers[#refreshers + 1] = function() dd:GenerateMenu() end
     return dd
   end
 
-  local head = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  head:SetPoint("TOPLEFT", 16, -112)
-  head:SetText("Drag to your action bar")
-  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  note:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
-  note:SetText("Each one becomes a character macro, so it stays on your bar. Pet buttons are on the Pet Bar page.")
-  for i = 1, 3 do DragButton(panel, ACTIONS[i], 16 + (i - 1) * 64, -150, true) end
+  -- While the window is open and reminders are unlocked, every turned-on reminder
+  -- shows so you can drag them into place.
+  local function RemindRefresh()
+    remind.preview = o:IsShown() and not db.remindLocked
+    UpdateReminders()
+  end
 
-  local rankLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  rankLabel:SetPoint("TOPLEFT", 230, -152)
-  rankLabel:SetText("Drain Soul macro rank:")
-  local rankDD = Dropdown(panel, 140, 230, -168, function()
+  -- Column 1: Soul Shards and the drag-to-bar icons
+  Section("Soul Shards")
+  Box("Shard Trim", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag is full, "
+    .. "deletes the Soul Shard in the soul bag's last slot so the new one has room. Never touches any other bag "
+    .. "or any other item.")
+  Box("Chat line when a shard is deleted", "announce", nil, 18)
+  y = y - 8
+  Section("Drag to your action bar")
+  for i = 1, 3 do DragButton(ACTIONS[i], x + (i - 1) * 64, y, true) end
+  y = y - 56
+  local rl = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  rl:SetPoint("TOPLEFT", x + 4, y)
+  rl:SetText("Drain Soul macro rank")
+  Dropdown(150, x + 160, y + 4, function()
     return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest you know" } }
   end, function() return db.drainRank end, function(v)
     db.drainRank = v
     Safe(UpdateMacroIcons)
   end)
+  y = y - 30
+  local col1Y = y
 
-  panel:SetScript("OnShow", function()
-    for key, cb in pairs(checks) do cb:SetChecked(db[key]) end
-    if rankDD then rankDD:GenerateMenu() end
-    Safe(RemindRefresh)
-  end)
+  -- Column 2: reminders
+  x, y = 370, -36
+  Section("Reminders  |cff888888(icons when something is missing)|r")
+  Box("Show reminders", "reminders", "Small icons on screen when something you'd want up is missing.", nil, RemindRefresh)
+  for _, r in ipairs(REMINDERS) do Box(r.label, r.key, nil, 18, RemindRefresh) end
+  Box("Lock in place", "remindLocked", "Unlocked: drag the icons to move them. All of them show while this window is open so you can place them.",
+    nil, RemindRefresh)
+  local col2Y = y
 
-  -- Pet Bar page: one row per Pet button (drag icon on the left), one column per demon.
-  local petPanel = CreateFrame("Frame")
-  petPanel.name = "Pet Bar"
-  petPanel.parent = panel.name
-  local ptitle = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-  ptitle:SetPoint("TOPLEFT", 16, -16)
-  ptitle:SetText("Pet Bar")
-  local pnote = petPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  pnote:SetPoint("TOPLEFT", ptitle, "BOTTOMLEFT", 0, -6)
-  pnote:SetWidth(600)
-  pnote:SetJustifyH("LEFT")
-  pnote:SetText("Drag each Pet button onto your action bar, then pick what it does for each demon. "
-    .. "The button uses the ability for whichever demon you have out.")
-
-  local COL_W, ROW_H, LEFT, TOP = 135, 52, 76, -96
+  -- Full width: Pet buttons. Rows = buttons (drag icon), columns = demons.
+  x, y = 14, math.min(col1Y, col2Y) - 10
+  Section("Pet buttons  |cff888888(drag one to your bar, then pick what it does for each demon)|r")
+  local COL_W, LEFT = 150, 70
   for c, family in ipairs(PET_FAMILIES) do
-    local h = petPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    h:SetPoint("TOPLEFT", LEFT + (c - 1) * COL_W + 4, TOP + 22)
+    local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    h:SetPoint("TOPLEFT", LEFT + (c - 1) * COL_W + 4, y)
     h:SetText(family)
   end
-  local petDrops, petIcons = {}, {}
+  y = y - 16
+  local petIcons = {}
   for r = 1, PET_BUTTONS do
-    local y = TOP - (r - 1) * ROW_H
-    petIcons[r] = DragButton(petPanel, PET_ACTIONS[r], 16, y, true)
+    petIcons[r] = DragButton(PET_ACTIONS[r], x, y, false)
+    local pl = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    pl:SetPoint("LEFT", petIcons[r], "RIGHT", 4, 0)
+    pl:SetText(r)
     for c, family in ipairs(PET_FAMILIES) do
-      local dd = Dropdown(petPanel, COL_W - 8, LEFT + (c - 1) * COL_W, y - 6, function()
+      Dropdown(COL_W - 8, LEFT + (c - 1) * COL_W, y - 4, function()
         local list = {}
         for _, v in ipairs(PetChoices(family)) do list[#list + 1] = { v, ChoiceLabel(v) } end
         return list
@@ -618,45 +655,42 @@ local function BuildPanel()
         PetLayout(family)[r] = v
         Safe(UpdatePetBar)
         Safe(UpdateMacroIcons)
-        for _, icon in ipairs(petIcons) do Safe(icon.Refresh, icon) end
+        for _, icon in ipairs(petIcons) do icon:Refresh() end
       end)
-      if dd then petDrops[#petDrops + 1] = dd end
     end
+    y = y - 42
   end
-  local reset = CreateFrame("Button", nil, petPanel, "UIPanelButtonTemplate")
-  reset:SetSize(140, 24)
-  reset:SetPoint("TOPLEFT", 16, TOP - PET_BUTTONS * ROW_H - 8)
-  reset:SetText("Reset to defaults")
+  local reset = CreateFrame("Button", nil, o, "UIPanelButtonTemplate")
+  reset:SetSize(140, 22)
+  reset:SetPoint("TOPLEFT", x, y)
+  reset:SetText("Reset pet buttons")
   reset:SetScript("OnClick", function()
     if InCombatLockdown() then return end
     db.petLayout = nil
-    for _, dd in ipairs(petDrops) do dd:GenerateMenu() end
     Safe(UpdatePetBar)
     Safe(UpdateMacroIcons)
+    for _, f in ipairs(refreshers) do Safe(f) end
   end)
-  petPanel:SetScript("OnShow", function() Safe(function()
-    for _, dd in ipairs(petDrops) do dd:GenerateMenu() end
-  end) end)
+  y = y - 34
 
-  if Settings and Settings.RegisterCanvasLayoutCategory then
-    settingsCategory = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
-    Settings.RegisterCanvasLayoutSubcategory(settingsCategory, petPanel, petPanel.name)
-    Settings.RegisterAddOnCategory(settingsCategory)
-  elseif InterfaceOptions_AddCategory then
-    InterfaceOptions_AddCategory(panel)
-    InterfaceOptions_AddCategory(petPanel)
-  end
+  o:SetHeight(-y)
+  o:SetScript("OnShow", function()
+    for _, f in ipairs(refreshers) do Safe(f) end
+    Safe(RemindRefresh)
+  end)
+  o:SetScript("OnHide", function()
+    remind.preview = false
+    Safe(UpdateReminders)
+  end)
 end
 
-local panelError
 local function OpenSettings()
-  if panelError then return Say("settings window failed to build: " .. panelError) end
-  if settingsCategory then
-    Settings.OpenToCategory(settingsCategory:GetID())
-  elseif InterfaceOptionsFrame_OpenToCategory then
-    InterfaceOptionsFrame_OpenToCategory(panel)
-    InterfaceOptionsFrame_OpenToCategory(panel)
+  if not panel and not panelError then
+    local ok, err = pcall(BuildPanel)
+    if not ok then panelError = tostring(err) end
   end
+  if panelError then return Say("settings window failed to build: " .. panelError) end
+  panel:SetShown(not panel:IsShown())
 end
 
 ---------------------------------------------------------------------------
@@ -698,8 +732,6 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
     end
     self:UnregisterEvent("ADDON_LOADED")
-    local ok, err = pcall(BuildPanel)
-    if not ok then panelError = tostring(err) Say("settings window failed to build: " .. panelError) end
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
