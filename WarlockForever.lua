@@ -239,6 +239,122 @@ for i = 1, PET_BUTTONS do
 end
 
 ---------------------------------------------------------------------------
+-- 4. Reminders: icons that show when something you'd want up is missing.
+-- Each one can be turned on or off in the settings. Shift-drag to move.
+---------------------------------------------------------------------------
+local SpellName = (C_Spell and C_Spell.GetSpellName) or function(id) return (GetSpellInfo(id)) end
+local function Known(id) return IsPlayerSpell and IsPlayerSpell(id) or IsSpellKnown(id) end
+
+-- Player buff names. Returns nil when the game hides one (it does in some places):
+-- then buff reminders stay quiet rather than guess.
+local function PlayerBuffs()
+  local names = {}
+  for i = 1, 40 do
+    local name
+    if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
+      local ok, a = pcall(C_UnitAuras.GetBuffDataByIndex, "player", i)
+      if not ok then return nil end
+      name = a and a.name
+    else
+      name = UnitBuff("player", i)
+    end
+    if name == nil then break end
+    if issecretvalue and issecretvalue(name) then return nil end
+    names[name] = true
+  end
+  return names
+end
+
+local function HasAny(buffs, ...)
+  for i = 1, select("#", ...) do
+    local n = SpellName((select(i, ...)))
+    if n and buffs[n] then return true end
+  end
+end
+
+local function ItemReady(id)
+  local start = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(id)
+  return start == 0
+end
+
+local REMINDERS = {
+  { key = "rArmor", label = "Demon Armor", icon = "Spell_Shadow_RagingScream",
+    check = function(b) return b and (Known(687) or Known(706)) and not HasAny(b, 687, 706) end },
+  { key = "rPet", label = "Demon", icon = "Spell_Shadow_SummonImp",
+    check = function(b)
+      return b and Known(688) and not UnitExists("pet") and not IsMounted()
+        and not HasAny(b, 18789, 18790, 18791, 18792) -- Demonic Sacrifice buffs: no pet on purpose
+    end },
+  { key = "rSoulLink", label = "Soul Link", icon = "Spell_Shadow_GatherShadows",
+    check = function(b) return b and Known(19028) and UnitExists("pet") and not UnitIsDead("pet") and not HasAny(b, 19028) end },
+  { key = "rWeapon", label = "Weapon", icon = "INV_Stone_02",
+    check = function()
+      return GetInventoryItemID("player", 16) and not GetWeaponEnchantInfo()
+    end },
+  { key = "rSoulstone", label = "Soulstone", icon = "Spell_Shadow_SoulGem",
+    check = function()
+      for _, s in ipairs(SOULSTONES) do
+        if GetItemCount(s[1]) > 0 then return ItemReady(s[1]) end
+      end
+      for _, s in ipairs(SOULSTONES) do
+        if Known(s[2]) then return GetItemCount(SHARD_ID) > 0 and ItemReady(s[1]) end
+      end
+    end },
+}
+for _, r in ipairs(REMINDERS) do defaults[r.key] = true end
+defaults.reminders = true
+
+local remind = CreateFrame("Frame", "WarlockForeverReminders", UIParent)
+remind:SetSize(1, 34)
+remind:SetPoint("CENTER", 0, 120)
+remind:SetMovable(true)
+remind:SetClampedToScreen(true)
+remind:EnableMouse(true)
+remind:RegisterForDrag("LeftButton")
+remind:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
+remind:SetScript("OnDragStop", function(self)
+  self:StopMovingOrSizing()
+  local point, _, rel, x, y = self:GetPoint()
+  db.remindPos = { point, rel, x, y }
+end)
+remind.icons = {}
+
+local function UpdateReminders()
+  if not db then return end
+  local shown = {}
+  if db.reminders and not UnitIsDeadOrGhost("player") and not UnitOnTaxi("player") then
+    local buffs = PlayerBuffs()
+    for _, r in ipairs(REMINDERS) do
+      if db[r.key] then
+        local ok, missing = pcall(r.check, buffs)
+        if ok and missing then shown[#shown + 1] = r end
+      end
+    end
+  end
+  for i, r in ipairs(shown) do
+    local f = remind.icons[i]
+    if not f then
+      f = CreateFrame("Frame", nil, remind)
+      f:SetSize(34, 34)
+      f.tex = f:CreateTexture(nil, "ARTWORK")
+      f.tex:SetAllPoints()
+      f.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+      f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      f.text:SetPoint("TOP", f, "BOTTOM", 0, -2)
+      remind.icons[i] = f
+    end
+    f:ClearAllPoints()
+    f:SetPoint("LEFT", (i - 1) * 46, 0)
+    f.tex:SetTexture("Interface\\Icons\\" .. r.icon)
+    f.text:SetText(r.label)
+    f:Show()
+  end
+  for i = #shown + 1, #remind.icons do remind.icons[i]:Hide() end
+  remind:SetWidth(math.max(1, #shown * 46 - 12))
+  remind:SetShown(#shown > 0)
+end
+
+---------------------------------------------------------------------------
 -- Draggable actions: the settings window makes a character macro that clicks our
 -- button and puts it on your cursor, so you drop it on any action bar like a spell.
 -- Soulstone and pet macros keep their icons in step with what the button will do.
@@ -307,14 +423,14 @@ panel.name = "Warlock Forever"
 local settingsCategory
 local checks = {}
 
-local function AddCheck(y, key, label, onChange)
+local function AddCheck(y, key, label, onChange, x)
   local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-  cb:SetPoint("TOPLEFT", 16, y)
+  cb:SetPoint("TOPLEFT", x or 16, y)
   local text = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
   text:SetText(label)
   cb:SetScript("OnClick", function(self)
-    if InCombatLockdown() and onChange then
+    if InCombatLockdown() and onChange and onChange ~= UpdateReminders then
       self:SetChecked(db[key])
       return Say("can't change that in combat.")
     end
@@ -333,6 +449,14 @@ local function BuildPanel()
   AddCheck(-76, "announce", "Chat line when shards are moved or deleted")
   AddCheck(-104, "petBar", "Show the pet bar", UpdatePetBar)
   AddCheck(-132, "petBarLocked", "Lock the pet bar (unlocked: Shift-drag to move)")
+
+  local rhead = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  rhead:SetPoint("TOPLEFT", 16, -290)
+  rhead:SetText("Reminders (icons when something is missing; Shift-drag them to move)")
+  AddCheck(-312, "reminders", "Show reminders", UpdateReminders)
+  for i, r in ipairs(REMINDERS) do
+    AddCheck(-312 - i * 28, r.key, r.label, UpdateReminders, 40)
+  end
 
   local head = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   head:SetPoint("TOPLEFT", 16, -176)
@@ -397,7 +521,11 @@ local function RefreshAll()
   Safe(UpdatePetBar)
   Safe(UpdatePetCooldowns)
   Safe(UpdateMacroIcons)
+  Safe(UpdateReminders)
 end
+
+-- Weapon oils and soulstone cooldowns run out without an event: check every few seconds.
+C_Timer.NewTicker(5, function() Safe(UpdateReminders) end)
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
@@ -413,18 +541,28 @@ events:SetScript("OnEvent", function(self, event, arg1)
       bar:ClearAllPoints()
       bar:SetPoint(db.petBarPos[1], UIParent, db.petBarPos[2], db.petBarPos[3], db.petBarPos[4])
     end
+    if db.remindPos then
+      remind:ClearAllPoints()
+      remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
+    end
     self:UnregisterEvent("ADDON_LOADED")
     Safe(BuildPanel)
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
-      "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET", "UPDATE_BINDINGS", "PET_BAR_UPDATE_COOLDOWN" }) do
+      "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET", "UPDATE_BINDINGS", "PET_BAR_UPDATE_COOLDOWN",
+      "UNIT_AURA", "UNIT_INVENTORY_CHANGED", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
       self:RegisterEvent(e)
     end
     RefreshAll()
   elseif event == "PET_BAR_UPDATE_COOLDOWN" then
     Safe(UpdatePetCooldowns)
+  elseif event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" then
+    if arg1 == "player" or arg1 == "pet" then Safe(UpdateReminders) end
+  elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+    Safe(UpdateReminders)
   elseif event == "BAG_UPDATE_DELAYED" then
     Safe(UpdateSoulstone)
     Safe(UpdateMacroIcons)
+    Safe(UpdateReminders)
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
   else

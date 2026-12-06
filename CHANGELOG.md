@@ -6,3 +6,4 @@
 - Pet bar: 4 buttons that follow the demon you have out.
 - Key bindings and /wlf commands.
 - Settings window with options and drag-to-bar icons (each makes a character macro).
+- Reminders: Demon Armor, demon out, Soul Link, weapon oil/stone, Soulstone ready (each on/off in settings).

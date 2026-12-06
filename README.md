@@ -7,6 +7,8 @@ A small World of Warcraft addon with helpers for warlocks. Final name to be deci
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
 - **Pet bar:** 4 buttons whose abilities follow the demon you have out (Imp, Voidwalker, Succubus, Felhunter), with cooldowns and key binding labels. Shift-drag to move.
 
+- **Reminders:** icons when something is missing: Demon Armor or Skin, no demon out, Soul Link, weapon oil or stone, Soulstone ready to use or make. Each one on or off in the settings; Shift-drag to move.
+
 ## Macros
 The game won't let a macro `/run` script delete items, so the Drain Soul macro clicks the addon's button:
 
