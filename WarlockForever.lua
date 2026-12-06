@@ -289,6 +289,36 @@ ssTrack.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 ssTrack.text = ssTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 ssTrack.text:SetPoint("LEFT", ssTrack.icon, "RIGHT", 6, 0)
 ssTrack.left = 0
+-- Its own spot: drag it anywhere while the reminders are unlocked (same lock as them).
+ssTrack:SetMovable(true)
+ssTrack:SetClampedToScreen(true)
+ssTrack:RegisterForDrag("LeftButton")
+ssTrack:SetScript("OnDragStart", Guard("soulstone tracker", function(self)
+  if db and not db.remindLocked then self:StartMoving() end
+end))
+ssTrack:SetScript("OnDragStop", Guard("soulstone tracker", function(self)
+  self:StopMovingOrSizing()
+  local point, _, rel, x, y = self:GetPoint()
+  db.ssPos = { point, rel, x, y }
+end))
+ssTrack:SetScript("OnEnter", Guard("soulstone tracker", function(self)
+  if db.remindLocked then return end
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:SetText("Soulstone tracker")
+  GameTooltip:AddLine("Drag to move. Lock it with the reminders in /wlf settings.", 1, 1, 1, true)
+  GameTooltip:Show()
+end))
+ssTrack:SetScript("OnLeave", GameTooltip_Hide)
+local function PlaceSoulstoneTrack(anchor)
+  ssTrack:ClearAllPoints()
+  local p = db and db.ssPos
+  if p then
+    ssTrack:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+  else
+    ssTrack:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8) -- default: under the reminders
+  end
+  ssTrack:EnableMouse(not (db and db.remindLocked))
+end
 ssTrack:SetScript("OnUpdate", Guard("soulstone tracker", function(self, elapsed)
   self.tick = (self.tick or 0) + elapsed
   if self.tick < 1 then return end -- once a second is plenty
@@ -855,6 +885,7 @@ local function BuildPanel()
   -- shows so you can drag them into place.
   local function RemindRefresh()
     remind.preview = o:IsShown() and not db.remindLocked
+    ssTrack:EnableMouse(not db.remindLocked)
     UpdateReminders()
   end
 
@@ -1048,7 +1079,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
     end
-    ssTrack:SetPoint("TOPLEFT", remind, "BOTTOMLEFT", 0, -8) -- the tracker sits under the reminders
+    PlaceSoulstoneTrack(remind)
     self:UnregisterEvent("ADDON_LOADED")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
