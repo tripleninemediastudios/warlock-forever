@@ -5,3 +5,4 @@
 - Soulstone button: use or create in one press.
 - Pet bar: 4 buttons that follow the demon you have out.
 - Key bindings and /wlf commands.
+- Settings window with options and drag-to-bar icons (each makes a character macro).

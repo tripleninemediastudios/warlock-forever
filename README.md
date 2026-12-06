@@ -20,11 +20,14 @@ The shard is deleted when you start the cast, so a cast that doesn't kill still 
 
 Soulstone: `/click WarlockForeverSoulstone` (or bind a key).
 
+## Drag to your bar
+The settings window (`/wlf`, or Options > AddOns > Warlock Forever) has icons for Drain Soul, Shard Trim, Soulstone and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro (named WLF ...); Soulstone and pet icons follow what the button will do.
+
 ## Key bindings
 Options > Key Bindings > AddOns > Warlock Forever: Shard Trim, Soulstone, Pet ability 1-4.
 
 ## Commands
-- `/wlf`: status and help
+- `/wlf`: open the settings window (`/wlf help` for status and help)
 - `/wlf trim`: Shard Trim on or off
 - `/wlf quiet`: Shard Trim chat message on or off
 - `/wlf pet`: pet bar on or off

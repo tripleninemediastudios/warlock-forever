@@ -239,12 +239,164 @@ for i = 1, PET_BUTTONS do
 end
 
 ---------------------------------------------------------------------------
+-- Draggable actions: the settings window makes a character macro that clicks our
+-- button and puts it on your cursor, so you drop it on any action bar like a spell.
+-- Soulstone and pet macros keep their icons in step with what the button will do.
+---------------------------------------------------------------------------
+local SHARD_ICON = "INV_Misc_Gem_Amethyst_02"
+local ACTIONS = {
+  { key = "drain", label = "Drain Soul", macro = "WLF Drain Soul",
+    body = "#showtooltip\n/click WarlockForeverShardTrim\n/cast Drain Soul(Rank 1)",
+    icon = function() return "INV_Misc_QuestionMark" end },
+  { key = "trim", label = "Shard Trim", macro = "WLF Shard Trim",
+    body = "/click WarlockForeverShardTrim", icon = function() return SHARD_ICON end },
+  { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
+    body = "/click WarlockForeverSoulstone",
+    icon = function()
+      local t = stone:GetAttribute("type")
+      if t == "item" then return GetItemIcon(tonumber((stone:GetAttribute("item") or ""):match("%d+"))) end
+      if t == "spell" then return GetSpellTexture(stone:GetAttribute("spell")) end
+      return GetItemIcon(5232)
+    end },
+}
+for i = 1, PET_BUTTONS do
+  ACTIONS[#ACTIONS + 1] = { key = "pet" .. i, label = "Pet " .. i, macro = "WLF Pet " .. i,
+    body = "/click WarlockForeverPet" .. i,
+    icon = function() return petButtons[i].icon:GetTexture() or "INV_Misc_QuestionMark" end }
+end
+
+local function MacroIcon(a) return a.icon() or "INV_Misc_QuestionMark" end
+
+-- Makes (or refreshes) the macro and picks it up. Called from a click or drag.
+local function PickupAction(a)
+  if InCombatLockdown() then return Say("can't make macros in combat.") end
+  local index = GetMacroIndexByName(a.macro)
+  if index == 0 then
+    local _, perChar = GetNumMacros()
+    if perChar >= (MAX_CHARACTER_MACROS or 18) then
+      return Say("your character macro list is full. Delete one and try again.")
+    end
+    index = CreateMacro(a.macro, MacroIcon(a), a.body, true)
+  else
+    EditMacro(index, a.macro, MacroIcon(a), a.body)
+  end
+  if index and index > 0 then PickupMacro(index) end
+end
+
+-- Keeps existing macro icons current (out of combat only).
+local macroIcons = {}
+local function UpdateMacroIcons()
+  if InCombatLockdown() then return end
+  for _, a in ipairs(ACTIONS) do
+    if a.key ~= "drain" then
+      local index = GetMacroIndexByName(a.macro)
+      local icon = MacroIcon(a)
+      if index > 0 and macroIcons[a.key] ~= icon then
+        macroIcons[a.key] = icon
+        EditMacro(index, a.macro, icon, a.body)
+      end
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Settings window (Options > AddOns > Warlock Forever, or /wlf)
+---------------------------------------------------------------------------
+local panel = CreateFrame("Frame")
+panel.name = "Warlock Forever"
+local settingsCategory
+local checks = {}
+
+local function AddCheck(y, key, label, onChange)
+  local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  cb:SetPoint("TOPLEFT", 16, y)
+  local text = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+  text:SetText(label)
+  cb:SetScript("OnClick", function(self)
+    if InCombatLockdown() and onChange then
+      self:SetChecked(db[key])
+      return Say("can't change that in combat.")
+    end
+    db[key] = self:GetChecked() and true or false
+    if onChange then Safe(onChange) end
+  end)
+  checks[key] = cb
+end
+
+local function BuildPanel()
+  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  title:SetPoint("TOPLEFT", 16, -16)
+  title:SetText("Warlock Forever")
+
+  AddCheck(-48, "shardTrim", "Shard Trim: keep Soul Shards in your soul bag")
+  AddCheck(-76, "announce", "Chat line when shards are moved or deleted")
+  AddCheck(-104, "petBar", "Show the pet bar", UpdatePetBar)
+  AddCheck(-132, "petBarLocked", "Lock the pet bar (unlocked: Shift-drag to move)")
+
+  local head = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  head:SetPoint("TOPLEFT", 16, -176)
+  head:SetText("Drag to your action bar")
+  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  note:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
+  note:SetText("Each one becomes a character macro, so it stays on your bar. Pet 1-4 follow your demon.")
+
+  for i, a in ipairs(ACTIONS) do
+    local b = CreateFrame("Button", nil, panel)
+    b:SetSize(40, 40)
+    b:SetPoint("TOPLEFT", 16 + (i - 1) * 64, -214)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    local label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    label:SetPoint("TOP", b, "BOTTOM", 0, -4)
+    label:SetWidth(62)
+    label:SetText(a.label)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function() Safe(PickupAction, a) end)
+    b:SetScript("OnClick", function() Safe(PickupAction, a) end)
+    b:SetScript("OnShow", function(self)
+      local icon = MacroIcon(a)
+      self.icon:SetTexture(type(icon) == "string" and not icon:find("\\") and ("Interface\\Icons\\" .. icon) or icon)
+    end)
+    b:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(a.label)
+      GameTooltip:AddLine("Drag to an action bar (or click, then click a bar slot).", 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+  end
+
+  panel:SetScript("OnShow", function()
+    for key, cb in pairs(checks) do cb:SetChecked(db[key]) end
+  end)
+
+  if Settings and Settings.RegisterCanvasLayoutCategory then
+    settingsCategory = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+    Settings.RegisterAddOnCategory(settingsCategory)
+  elseif InterfaceOptions_AddCategory then
+    InterfaceOptions_AddCategory(panel)
+  end
+end
+
+local function OpenSettings()
+  if settingsCategory then
+    Settings.OpenToCategory(settingsCategory:GetID())
+  elseif InterfaceOptionsFrame_OpenToCategory then
+    InterfaceOptionsFrame_OpenToCategory(panel)
+    InterfaceOptionsFrame_OpenToCategory(panel)
+  end
+end
+
+---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
 local function RefreshAll()
   Safe(UpdateSoulstone)
   Safe(UpdatePetBar)
   Safe(UpdatePetCooldowns)
+  Safe(UpdateMacroIcons)
 end
 
 local events = CreateFrame("Frame")
@@ -262,6 +414,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
       bar:SetPoint(db.petBarPos[1], UIParent, db.petBarPos[2], db.petBarPos[3], db.petBarPos[4])
     end
     self:UnregisterEvent("ADDON_LOADED")
+    Safe(BuildPanel)
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET", "UPDATE_BINDINGS", "PET_BAR_UPDATE_COOLDOWN" }) do
       self:RegisterEvent(e)
@@ -271,6 +424,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
     Safe(UpdatePetCooldowns)
   elseif event == "BAG_UPDATE_DELAYED" then
     Safe(UpdateSoulstone)
+    Safe(UpdateMacroIcons)
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
   else
@@ -301,9 +455,11 @@ SlashCmdList.WARLOCKFOREVER = function(msg)
   elseif msg == "lock" then
     db.petBarLocked = not db.petBarLocked
     Say("pet bar " .. (db.petBarLocked and "locked" or "unlocked (Shift-drag to move)"))
+  elseif msg == "" then
+    OpenSettings()
   else
     Say("Shard Trim " .. OnOff(db.shardTrim) .. ", pet bar " .. OnOff(db.petBar))
-    Say("/wlf trim | quiet | pet | lock")
+    Say("/wlf: settings window. /wlf trim | quiet | pet | lock | help")
     Say("Drain Soul macro: /click WarlockForeverShardTrim above /cast Drain Soul(Rank 1).")
     Say("Soulstone macro: /click WarlockForeverSoulstone (uses your soulstone, or creates one).")
     Say("Key bindings: Options > Key Bindings > AddOns > Warlock Forever.")
