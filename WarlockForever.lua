@@ -577,7 +577,7 @@ local REMINDERS = {
 for _, r in ipairs(REMINDERS) do defaults[r.key] = true end
 defaults.reminders = true
 defaults.remindLocked = false -- unlocked at first so you can drag it where you want
-defaults.trackProblemsOnly = false
+defaults.trackShowAll = false -- off: bars only pop up when something is missing or ready
 
 local COLORS = {
   ok = { 0.58, 0.40, 0.85 },   -- warlock purple
@@ -650,7 +650,7 @@ local function UpdateReminders()
     for _, r in ipairs(REMINDERS) do
       if db[r.key] then
         local ok, status, fill, right, label = pcall(r.eval, buffs)
-        if ok and status and not (db.trackProblemsOnly and status == "ok" and not preview) then
+        if ok and status and (status ~= "ok" or db.trackShowAll or preview) then
           shown = shown + 1
           local f = TrackRow(shown)
           local c = COLORS[status] or COLORS.ok
@@ -1018,7 +1018,7 @@ local function BuildPanel()
   x, y = 560, -36
   Section("Tracker  |cff888888(bars: purple up, yellow ready, red missing)|r")
   Box("Show tracker", "reminders", "A small stack of bars for the things you turn on below: time left when it's up, red when it's missing.", nil, RemindRefresh)
-  Box("Only show what needs attention", "trackProblemsOnly", "Hide bars that are fine; show only yellow and red ones.", 18, RemindRefresh)
+  Box("Also show bars that are fine", "trackShowAll", "Off: a bar only pops up when something is missing (red) or ready to use (yellow). On: every bar stays up, with time left on the purple ones.", 18, RemindRefresh)
   for _, r in ipairs(REMINDERS) do
     Box(r.label, r.key, nil, 18, RemindRefresh)
     if r.key == "rShards" then

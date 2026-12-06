@@ -18,3 +18,4 @@
 - Settings window in three columns.
 - Tracker window: reminders and the soulstone line are now a stack of bars (purple up with time left, yellow ready, red missing), each optional; only-show-problems option.
 - Announce summons: your own message ({target} = name); empty uses the default.
+- Tracker bars only pop up when something is missing or ready; option to show every bar.
