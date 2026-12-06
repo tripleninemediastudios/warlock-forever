@@ -705,21 +705,16 @@ events:SetScript("OnEvent", function(self, event, arg1)
     self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
     self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
     RefreshAll()
-  elseif event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" then
+  elseif event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED"
+      or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()
-  elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
-    QueueReminders()
-  elseif false then
-    Safe(UpdateReminders)
   elseif event == "BAG_UPDATE_DELAYED" then
     Safe(UpdateSoulstone)
     Safe(UpdateMacroIcons)
-    Safe(UpdateReminders)
+    QueueReminders()
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
   else
-    self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
-    self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
     RefreshAll()
   end
 end)
