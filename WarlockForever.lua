@@ -1125,10 +1125,11 @@ local function BuildPanel()
     mini.left:SetShown(sides)
     mini.right:SetShown(sides)
     mini.top:SetShown(top)
-    -- your character, turned to face away (as you see it in game)
+    -- a Noggenfogger skeleton (model 7550), turned to face away as you see your character
+    -- in game; your own character if that model can't load
     local m = mini.model
     m:ClearModel()
-    m:SetUnit("player")
+    if not pcall(m.SetDisplayInfo, m, 7550) then m:SetUnit("player") end
     m:SetFacing(math.pi)
     m:SetPortraitZoom(0)
     m:SetCamDistanceScale(1.1)
