@@ -34,10 +34,59 @@ local function Say(msg)
   print("|cff9482c9Warlock Forever:|r " .. msg)
 end
 
--- Errors stay quiet: one short chat line, nothing pops up.
+-- Safety net (same as Simple Session Tracker): an error never interrupts play.
+-- No error popups, no repeats: the failing step is skipped, the addon keeps going,
+-- the details are saved (WarlockForeverDB.errors, written on /reload or logout), and
+-- at most 3 short chat lines a session say so, never the same one twice.
+local oopsSeen, oopsShown = {}, 0
+local function Oops(where, err)
+  local msg = tostring(err)
+  if oopsSeen[msg] then return end
+  oopsSeen[msg] = true
+  if db then
+    db.errors = db.errors or {}
+    local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    table.insert(db.errors, 1, { when = date("%Y-%m-%d %H:%M:%S"), where = where, msg = msg,
+      version = GetMeta and GetMeta("WarlockForever", "Version") or "?",
+      stack = debugstack and debugstack(3, 8, 0) or nil })
+    for i = #db.errors, 11, -1 do db.errors[i] = nil end
+  end
+  oopsShown = oopsShown + 1
+  if oopsShown <= 3 then
+    local brief = msg:gsub("^.-%.lua:(%d+):%s*", "line %1: ")
+    if #brief > 90 then brief = brief:sub(1, 87) .. "..." end
+    print("|cff9482c9Warlock Forever:|r |cffff9966error (" .. where .. "): " .. brief
+      .. "|r  |cff999999kept going, saved for a bug report|r")
+  end
+end
+
+-- Runs fn; an error goes to Oops instead of a popup.
 local function Safe(fn, ...)
   local ok, err = pcall(fn, ...)
-  if not ok then Say("skipped an error (" .. tostring(err):sub(1, 120) .. ")") end
+  if not ok then Oops("addon", err) end
+end
+
+-- Same, as a script handler.
+local function Guard(where, fn)
+  return function(...)
+    local ok, err = pcall(fn, ...)
+    if not ok then Oops(where, err) end
+  end
+end
+
+-- Wraps the scripts already set on a frame (and, with deep, on all its children).
+-- Only for the addon's own plain frames: never secure buttons, which must stay untouched.
+local GUARDED = { "OnClick", "OnEnter", "OnLeave", "OnDragStart", "OnDragStop", "OnShow", "OnHide", "OnEvent" }
+local function GuardScripts(frame, where, deep)
+  for _, s in ipairs(GUARDED) do
+    if frame:HasScript(s) then
+      local h = frame:GetScript(s)
+      if h then frame:SetScript(s, Guard(where, h)) end
+    end
+  end
+  if deep then
+    for _, child in ipairs({ frame:GetChildren() }) do GuardScripts(child, where, true) end
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -334,6 +383,7 @@ local function RemindIcon(i)
     GameTooltip:Show()
   end)
   f:SetScript("OnLeave", GameTooltip_Hide)
+  GuardScripts(f, "reminders")
   remind.icons[i] = f
   return f
 end
@@ -582,10 +632,10 @@ local function BuildPanel()
     dd:SetWidth(width)
     dd:SetupMenu(function(_, root)
       for _, opt in ipairs(options()) do
-        root:CreateRadio(opt[2], function() return (get() or false) == opt[1] end, function()
+        root:CreateRadio(opt[2], function() return (get() or false) == opt[1] end, Guard("settings", function()
           if InCombatLockdown() then return Say("can't change that in combat.") end
           set(opt[1])
-        end)
+        end))
       end
     end)
     refreshers[#refreshers + 1] = function() dd:GenerateMenu() end
@@ -682,12 +732,13 @@ local function BuildPanel()
     remind.preview = false
     Safe(UpdateReminders)
   end)
+  GuardScripts(o, "settings", true) -- every button and box in the window, errors stay quiet
 end
 
 local function OpenSettings()
   if not panel and not panelError then
     local ok, err = pcall(BuildPanel)
-    if not ok then panelError = tostring(err) end
+    if not ok then panelError = tostring(err) Oops("settings", err) end
   end
   if panelError then return Say("settings window failed to build: " .. panelError) end
   panel:SetShown(not panel:IsShown())
@@ -753,6 +804,21 @@ events:SetScript("OnEvent", function(self, event, arg1)
     RefreshAll()
   end
 end)
+GuardScripts(events, "events")
+
+-- Blocked actions: the game blames an addon when it touches something protected.
+-- If that's us, save the details (WarlockForeverDB.blocked) so we can fix it.
+local blockedWatch = CreateFrame("Frame")
+blockedWatch:RegisterEvent("ADDON_ACTION_BLOCKED")
+blockedWatch:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+blockedWatch:SetScript("OnEvent", Guard("blocked", function(_, event, who, what)
+  if who ~= ADDON or not db then return end
+  db.blocked = db.blocked or {}
+  table.insert(db.blocked, 1, { when = date("%Y-%m-%d %H:%M:%S"), event = event, func = tostring(what),
+    combat = InCombatLockdown() and true or false, open = panel and panel:IsShown() and "settings" or "",
+    stack = debugstack and debugstack(2, 12, 0) or nil })
+  for i = #db.blocked, 11, -1 do db.blocked[i] = nil end
+end))
 
 ---------------------------------------------------------------------------
 -- Slash commands
@@ -761,7 +827,7 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff0000off|r" end
 
 SLASH_WARLOCKFOREVER1 = "/wlf"
 SLASH_WARLOCKFOREVER2 = "/warlockforever"
-SlashCmdList.WARLOCKFOREVER = function(msg)
+SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   if msg == "trim" then
     db.shardTrim = not db.shardTrim
@@ -777,4 +843,4 @@ SlashCmdList.WARLOCKFOREVER = function(msg)
     Say("Drain Soul: casting it from any action bar trims a full soul bag. Pick the WLF Drain Soul macro rank in /wlf.")
     Say("Soulstone macro: /click WarlockForeverSoulstone (uses your soulstone, or creates one).")
   end
-end
+end)
