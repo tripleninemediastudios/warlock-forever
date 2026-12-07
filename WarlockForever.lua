@@ -316,6 +316,7 @@ end
 ---------------------------------------------------------------------------
 local SOULSTONE_USE = { [20707] = true, [20762] = true, [20763] = true, [20764] = true, [20765] = true }
 local SOULSTONE_TIME = 30 * 60
+local WatchSoulstone -- set further down: follows the person who has your soulstone
 local function StartSoulstoneTrack(name)
   if db then db.ssName, db.ssUntil = name, time() + SOULSTONE_TIME end
 end
@@ -1267,7 +1268,7 @@ local function BuildPanel()
     Box(r.label, r.key, nil, nil, RemindRefresh)
     if r.key == "rSoulstone" then
       Box("Who has it, and time left", "ssTracker", "After you soulstone someone, the bar shows their name and the "
-        .. "30 minutes counting down.", 18, RemindRefresh)
+        .. "30 minutes counting down. It ends early when they use it or lose it, if they're in your group and nearby.", 18, RemindRefresh)
     elseif r.key == "rShards" then
       local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       t:SetPoint("TOPLEFT", x + 28, y - 4)
@@ -1497,9 +1498,77 @@ casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4
       StartSoulstoneTrack(self.pending)
       QueueReminders()
       self.pending = nil
+      if WatchSoulstone then Safe(WatchSoulstone) end
     end
   end
 end))
+
+-- Soulstone ended early (used, or removed): watches only the one person who has it, and
+-- only when their buffs change, so it costs next to nothing. It only ends the timer when
+-- it can really see that person (in your group and nearby) and the buff is gone; when
+-- it can't tell, the 30-minute timer carries on as before.
+do
+  local watch = CreateFrame("Frame")
+  local unit, since, queued = nil, 0, false
+  local function Short(name) return name and (name:match("^([^%-]+)") or name) end
+  local function FindUnit(name)
+    name = Short(name)
+    if not name then return nil end
+    if UnitName("player") == name then return "player" end
+    local prefix, count = "party", 4
+    if IsInRaid() then prefix, count = "raid", 40 end
+    for i = 1, count do
+      local u = prefix .. i
+      local n = UnitExists(u) and UnitName(u)
+      if n and not Hidden(n) and n == name then return u end
+    end
+  end
+  -- true: has a soulstone, false: surely doesn't, nil: can't tell
+  local function HasSoulstone(u)
+    if not (UnitExists(u) and UnitIsConnected(u) and UnitIsVisible(u)) then return nil end
+    if not (C_UnitAuras and C_UnitAuras.GetBuffDataByIndex) then return nil end
+    for i = 1, 40 do
+      local ok, a = pcall(C_UnitAuras.GetBuffDataByIndex, u, i)
+      if not ok then return nil end
+      if not a then return false end
+      local id = a.spellId
+      if Hidden(id) then return nil end
+      if SOULSTONE_USE[id] then return true end
+    end
+    return false
+  end
+  local function Check()
+    queued = false
+    if not (db and db.ssUntil and db.ssUntil > time() and unit) then return end
+    if time() - since < 5 then return end -- just cast: the buff may not have landed yet
+    if HasSoulstone(unit) == false then
+      db.ssUntil = nil
+      QueueReminders()
+      watch:UnregisterEvent("UNIT_AURA")
+      unit = nil
+    end
+  end
+  WatchSoulstone = function()
+    watch:UnregisterEvent("UNIT_AURA")
+    unit = nil
+    if not (db and db.ssTracker and db.ssUntil and db.ssUntil > time()) then return end
+    unit = FindUnit(db.ssName)
+    since = db.ssUntil - SOULSTONE_TIME
+    if unit then watch:RegisterUnitEvent("UNIT_AURA", unit) end
+  end
+  watch:RegisterEvent("GROUP_ROSTER_UPDATE")
+  watch:RegisterEvent("PLAYER_ENTERING_WORLD")
+  watch:SetScript("OnEvent", Guard("soulstone watch", function(_, event)
+    if event == "UNIT_AURA" then
+      if not queued then -- a burst of buff changes is checked once
+        queued = true
+        C_Timer.After(0.5, function() Safe(Check) end)
+      end
+    else
+      WatchSoulstone()
+    end
+  end))
+end
 
 -- Blocked actions: the game blames an addon when it touches something protected.
 -- If that's us, save the details (WarlockForeverDB.blocked) so we can fix it.
