@@ -23,7 +23,7 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 | Button | What it does |
 |---|---|
 | **Soulstone / Healthstone / Spellstone / Firestone** | Uses the one you have (Spellstone and Firestone get equipped first), or creates your best rank when you have none |
-| **Pet 1-4** | Pick an ability or pet command per demon for each button. The button does the right one for the demon you have out |
+| **Pet 1-4** | Pick an ability or pet command per demon for each button (empty until you pick). The button does the right one for the demon you have out |
 
 ### Tracker
 

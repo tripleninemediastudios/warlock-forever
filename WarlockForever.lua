@@ -455,7 +455,7 @@ local function PetLayout(family)
   local layout = db.petLayout[family]
   if not layout then
     layout = {}
-    for i = 1, PET_BUTTONS do layout[i] = PET_ABILITIES[family][i] or false end
+    for i = 1, PET_BUTTONS do layout[i] = false end -- empty until you pick something
     db.petLayout[family] = layout
   end
   return layout
@@ -503,9 +503,10 @@ end
 -- The icon for Pet button i: the ability it does for the demon you have out; with no
 -- demon out, the last icon seen for one of its choices (or the demon's summon icon).
 local SUMMON_IDS = { Imp = 688, Voidwalker = 697, Succubus = 712, Felhunter = 691 }
+local PET_EMPTY_ICON = "Spell_Shadow_EnslaveDemon" -- an empty Pet button: a demon icon, never a "?"
 local function PetIcon(i)
   if petButtons[i].texture then return petButtons[i].texture end
-  if not db then return "INV_Misc_QuestionMark" end
+  if not db then return PET_EMPTY_ICON end
   for _, family in ipairs(PET_FAMILIES) do
     local choice = PetLayout(family)[i]
     if choice and db.petIcons and db.petIcons[choice] then return db.petIcons[choice] end
@@ -515,7 +516,7 @@ local function PetIcon(i)
       return GetSpellTexture(SUMMON_IDS[family])
     end
   end
-  return "INV_Misc_QuestionMark"
+  return PET_EMPTY_ICON
 end
 
 ---------------------------------------------------------------------------
@@ -846,7 +847,7 @@ for i = 1, PET_BUTTONS do
   local a = { key = "pet" .. i, label = "Pet " .. i, macro = "WLF Pet " .. i,
     body = function() return PetMacroBody(i) end,
     icon = function() return PetIcon(i) end,
-    panelIcon = function() return petButtons[i].texture or "INV_Misc_QuestionMark" end }
+    panelIcon = function() return PetIcon(i) end }
   ACTIONS[#ACTIONS + 1] = a
   PET_ACTIONS[i] = a
 end
