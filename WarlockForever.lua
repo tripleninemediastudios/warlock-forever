@@ -1,13 +1,15 @@
 
 
--- Warlock Forever (working name): small helpers for warlocks.
+-- Warlock Forever: small helpers for warlocks.
 --
 -- 1. Shard Trim: when you cast Drain Soul (any rank) from an action bar and your soul
 --    bag is full, deletes the Soul Shard in the soul bag's last slot in that same press,
---    so the new shard has room. Never touches your other bags.
--- 2. Soulstone: one button that uses your soulstone, or creates one if you have none.
+--    so the new shard has room. Never touches any other bag (or the bank).
+-- 2. Stone buttons (Soulstone, Healthstone, Spellstone, Firestone): use the one you have,
+--    or create one when you have none.
 -- 3. Pet 1-4: drag-to-bar macros whose ability you choose per demon.
--- 4. Reminders for missing buffs and stones (each one optional).
+-- 4. Tracker bars for missing buffs and stones, Nightfall alert, summon announce
+--    (each one optional).
 
 local ADDON = ...
 local SHARD_ID = 6265
@@ -27,10 +29,13 @@ local function Known(id)
   if IsPlayerSpell then return IsPlayerSpell(id) end
   return IsSpellKnown(id)
 end
-local defaults = { shardTrim = true, announce = true, healthstone = true, spellstone = true,
-  firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
-  ssTracker = true, summonAnnounce = false }
+local defaults = { shardTrim = true, announce = false,
+  nightfall = true, nightfallSound = true, shardMin = 5,
+  ssTracker = false, summonAnnounce = true }
 local db
+-- Warlocks only: on any other class the addon stays idle (no events, no deleting, no
+-- macros, no tracker) and the settings window says so. Known once the addon has loaded.
+local isLock = true
 
 local function Say(msg)
   print("|cff9482c9Warlock Forever:|r " .. msg)
@@ -96,20 +101,26 @@ end
 ---------------------------------------------------------------------------
 local function Hidden(v) return issecretvalue and issecretvalue(v) end
 
+-- Returns isSoulBag, freeSlots, known. known = false when the game hides the bag's type:
+-- then it is neither trimmed as a soul bag nor cleaned as an "other" bag.
 local function IsSoulBag(bag)
   local free, family = C.GetContainerNumFreeSlots(bag)
-  if Hidden(free) or Hidden(family) or type(family) ~= "number" then return false, 0 end
-  return bit.band(family, SOUL_BAG_FAMILY) ~= 0, free
+  if Hidden(free) or Hidden(family) or type(family) ~= "number" or type(free) ~= "number" then
+    return false, 0, false
+  end
+  return bit.band(family, SOUL_BAG_FAMILY) ~= 0, free, true
 end
 
 -- The only place anything is deleted. Every guard must pass, or nothing happens:
---  1. the bag is one of your equipped bags (never the backpack or the bank),
+--  1. the bag is one you carry: an equipped bag (never the backpack or the bank),
 --  2. the game says it is a soul bag,
---  3. the item in that slot is a Soul Shard,
---  4. after picking it up, the item on the cursor is still a Soul Shard.
+--  3. nothing is on your cursor,
+--  4. the item in that slot is a Soul Shard,
+--  5. after picking it up, the item on the cursor is still a Soul Shard.
 -- If any check fails after the pickup, the item is put straight back.
 local function DeleteShardAt(bag, slot)
-  if type(bag) ~= "number" or bag < FIRST_BAG or bag > LAST_BAG then return false end
+  if type(bag) ~= "number" or type(slot) ~= "number" then return false end
+  if bag < FIRST_BAG or bag > LAST_BAG then return false end
   if not IsSoulBag(bag) then return false end
   local id = C.GetContainerItemID(bag, slot)
   if Hidden(id) or id ~= SHARD_ID then return false end
@@ -118,39 +129,57 @@ local function DeleteShardAt(bag, slot)
   local kind, cursorID = GetCursorInfo()
   if kind == "item" and not Hidden(cursorID) and cursorID == SHARD_ID then
     DeleteCursorItem()
+    if GetCursorInfo() then ClearCursor() return false end -- the game refused: put it back
     return true
   end
   ClearCursor() -- not a shard after all: put it back
   return false
 end
 
--- Only ever touches the soul bag: when every soul bag is full, deletes the one
--- Soul Shard in the last slot so the next shard has room. Other bags are never touched.
+-- When every soul bag is full, deletes the one Soul Shard in the last slot so the next
+-- shard has room. The game allows one delete per key press (a second one is blocked).
+-- One trim per key press: the button fires on key down and up, and the action bar hook
+-- runs too, while the game may not have updated the bag yet. After a run, further runs
+-- wait until the bag has updated (or 1.5 s), so one press can never delete twice.
+local trimBusyUntil = 0
+local function TrimLog(what, bag, slot)
+  db.trimLog = db.trimLog or {}
+  table.insert(db.trimLog, 1, { when = date("%Y-%m-%d %H:%M:%S"), what = what, bag = bag, slot = slot })
+  while #db.trimLog > 20 do table.remove(db.trimLog) end
+end
 local function TrimShards()
-  if not (db and db.shardTrim) or GetCursorInfo() then return end
-  local soulBags = {}
+  if not (isLock and db and db.shardTrim) or GetCursorInfo() then return end
+  if GetTime() < trimBusyUntil then return end
+  trimBusyUntil = GetTime() + 0.3 -- the same press (down, up, action bar hook)
+  local soulBags, free = {}, 0
   for bag = FIRST_BAG, LAST_BAG do
-    if C.GetContainerNumSlots(bag) > 0 then
-      local soul, free = IsSoulBag(bag)
+    local slots = C.GetContainerNumSlots(bag)
+    if slots > 0 then
+      local soul, f, known = IsSoulBag(bag)
+      if not known then return end -- a bag's type is hidden right now: do nothing at all
       if soul then
-        if free > 0 then return end -- there is room: nothing to do
+        free = free + f
         soulBags[#soulBags + 1] = bag
       end
     end
   end
-  for _, bag in ipairs(soulBags) do
-    local slot = C.GetContainerNumSlots(bag)
-    if DeleteShardAt(bag, slot) then
-      if db.announce then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
-      return
+  if #soulBags == 0 then return end -- no soul bag: never delete anything
+  local deleted = false
+  if free == 0 then
+    for _, bag in ipairs(soulBags) do
+      local slot = C.GetContainerNumSlots(bag)
+      if DeleteShardAt(bag, slot) then
+        deleted = true
+        TrimLog("soul bag full", bag, slot)
+        break
+      end
     end
   end
+  if deleted then
+    trimBusyUntil = GetTime() + 1.5 -- until the bag has updated
+    if db.announce then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
+  end
 end
-
--- Registered for down and up: a second click finds room in the bag and does nothing.
-local trim = CreateFrame("Button", "WarlockForeverShardTrim", UIParent)
-trim:RegisterForClicks("AnyDown", "AnyUp")
-trim:SetScript("OnClick", function() Safe(TrimShards) end)
 
 -- Drain Soul from any action bar button (the spell itself or your own macro) also
 -- trims, in the same key press. The hook runs after the game's own UseAction.
@@ -174,7 +203,7 @@ local SOULSTONES = { -- best first: { item ID, Create Soulstone spell ID }
   { 5232, 693 },    -- Minor
 }
 local stone = CreateFrame("Button", "WarlockForeverSoulstone", UIParent, "SecureActionButtonTemplate")
-stone:RegisterForClicks("AnyDown")
+stone:RegisterForClicks("AnyDown", "AnyUp") -- like the Pet buttons: a macro /click is an up-click
 
 local function UpdateSoulstone()
   if InCombatLockdown() then return end
@@ -197,23 +226,24 @@ local function UpdateSoulstone()
 end
 
 ---------------------------------------------------------------------------
--- 2b. More one-button stones (each optional): Healthstone, Spellstone, Firestone.
--- Have one: use it (a Spellstone or Firestone in your bags gets equipped, used when
--- equipped). Have none: create your best rank. Secure buttons, switched out of combat.
+-- 2b. More one-button stones: Healthstone, Spellstone, Firestone.
+-- Have one: use it (a Spellstone or Firestone is applied straight to your main-hand
+-- weapon in the same press). Have none: create your best rank. Secure buttons,
+-- switched out of combat.
 ---------------------------------------------------------------------------
 local STONE_BUTTONS = {
   { key = "healthstone", name = "WarlockForeverHealthstone", label = "Healthstone",
     ranks = { -- best first: { create spell, item IDs (plain, Improved Healthstone 1/2) }
       { 11730, 9421, 19012, 19013 }, { 11729, 5510, 19010, 19011 }, { 5699, 5509, 19008, 19009 },
       { 6202, 5511, 19006, 19007 }, { 6201, 5512, 19004, 19005 } } },
-  { key = "spellstone", name = "WarlockForeverSpellstone", label = "Spellstone",
+  { key = "spellstone", name = "WarlockForeverSpellstone", label = "Spellstone", apply = true,
     ranks = { { 17728, 13603 }, { 17727, 13602 }, { 2362, 5522 } } },
-  { key = "firestone", name = "WarlockForeverFirestone", label = "Firestone",
+  { key = "firestone", name = "WarlockForeverFirestone", label = "Firestone", apply = true,
     ranks = { { 17953, 13701 }, { 17952, 13700 }, { 17951, 13699 }, { 6366, 1254 } } },
 }
 for _, s in ipairs(STONE_BUTTONS) do
   s.button = CreateFrame("Button", s.name, UIParent, "SecureActionButtonTemplate")
-  s.button:RegisterForClicks("AnyDown")
+  s.button:RegisterForClicks("AnyDown", "AnyUp") -- a macro /click is an up-click
 end
 
 local function UpdateStoneButton(s)
@@ -221,13 +251,15 @@ local function UpdateStoneButton(s)
   b:SetAttribute("item", nil)
   b:SetAttribute("spell", nil)
   b:SetAttribute("type", nil)
-  s.icon = nil
-  if not db[s.key] then return end
+  b:SetAttribute("macrotext", nil)
+  s.icon, s.have, s.itemID = nil, false, nil
   for _, r in ipairs(s.ranks) do
     for k = 2, #r do
       if GetItemCount(r[k]) > 0 then
         b:SetAttribute("type", "item")
         b:SetAttribute("item", "item:" .. r[k])
+        s.have = true -- Spellstone / Firestone: the bar macro then puts it on your weapon (/use 16)
+        s.itemID = r[k]
         s.icon = GetItemIcon(r[k])
         return
       end
@@ -250,13 +282,13 @@ end
 
 ---------------------------------------------------------------------------
 -- 2d. Ritual of Summoning: optional party/raid line when you start a summon.
--- Sent from your own key press (never on its own); off by default.
+-- Sent from your own key press (never on its own); on by default, can be turned off.
 ---------------------------------------------------------------------------
 local RITUAL_OF_SUMMONING = 698
 -- Your own message (settings); {target} becomes the name. Empty: this default.
 local SUMMON_MSG_DEFAULT = "Summoning {target}, please click the portal."
 local function AnnounceSummon()
-  if not (db and db.summonAnnounce) or not IsInGroup() then return end
+  if not (isLock and db and db.summonAnnounce) or not IsInGroup() then return end
   local who = UnitExists("target") and UnitName("target")
   if not who or Hidden(who) then who = "your target" end
   local msg = db.summonMsg
@@ -269,6 +301,7 @@ end
 -- can announce. Runs after the game's own UseAction, in that same key press.
 if UseAction then
   hooksecurefunc("UseAction", function(slot)
+    if not isLock then return end
     Safe(function()
       local id = ActionSpell(slot)
       if not id then return end
@@ -284,8 +317,19 @@ end
 ---------------------------------------------------------------------------
 local SOULSTONE_USE = { [20707] = true, [20762] = true, [20763] = true, [20764] = true, [20765] = true }
 local SOULSTONE_TIME = 30 * 60
+local WatchSoulstone -- set further down: follows the person who has your soulstone
 local function StartSoulstoneTrack(name)
-  if db then db.ssName, db.ssUntil = name, time() + SOULSTONE_TIME end
+  if db then db.ssName, db.ssUntil, db.ssUsedAt = name, time() + SOULSTONE_TIME, time() end
+end
+-- A soulstone can be used again 30 minutes after the last one (the game's own item cooldown, or
+-- our note of your last Soulstone, which also holds while you have none in your bags)
+local function SoulstoneReady()
+  if db and db.ssUsedAt and time() - db.ssUsedAt < SOULSTONE_TIME then return false end
+  for _, s in ipairs(SOULSTONES) do
+    local start = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(s[1])
+    if start and start ~= 0 then return false end
+  end
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -295,23 +339,23 @@ end
 local SHADOW_TRANCE = 17941
 local NIGHTFALL_ART = 449492 -- Textures\SpellActivationOverlays\Nightfall
 local nightfall = CreateFrame("Frame", nil, UIParent)
-nightfall:SetSize(220, 220)
+nightfall:SetSize(150, 150)
 nightfall:SetPoint("CENTER")
 nightfall:SetFrameStrata("BACKGROUND")
 nightfall:Hide()
 do
   local left = nightfall:CreateTexture(nil, "ARTWORK")
-  left:SetSize(110, 220)
+  left:SetSize(75, 150)
   left:SetPoint("RIGHT", nightfall, "LEFT")
   left:SetTexture(NIGHTFALL_ART)
   local right = nightfall:CreateTexture(nil, "ARTWORK")
-  right:SetSize(110, 220)
+  right:SetSize(75, 150)
   right:SetPoint("LEFT", nightfall, "RIGHT")
   right:SetTexture(NIGHTFALL_ART)
   right:SetTexCoord(1, 0, 0, 1) -- mirrored
   -- the same art turned on its side: one horizontal band across the top
   local top = nightfall:CreateTexture(nil, "ARTWORK")
-  top:SetSize(220, 110)
+  top:SetSize(150, 75)
   top:SetPoint("BOTTOM", nightfall, "TOP")
   top:SetTexture(NIGHTFALL_ART)
   top:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0) -- rotated a quarter turn, the bright edge facing down
@@ -351,7 +395,7 @@ local function NightfallStyle()
 end
 
 local function UpdateNightfall()
-  if not db then return end
+  if not db or not isLock then return end
   NightfallStyle()
   local proc = HasShadowTrance()
   local up = db.nightfall and proc
@@ -366,10 +410,10 @@ local function UpdateNightfall()
 end
 
 ---------------------------------------------------------------------------
--- 3. Pet 1-4: you pick what each one does for each demon
--- (Settings > Warlock Forever > Pet Bar); it switches with the demon you have out.
+-- 3. Pet 1-4: you pick what each one does for each demon (/wlf, "Buttons for your bar");
+-- it switches with the demon you have out.
 ---------------------------------------------------------------------------
-local PET_FAMILIES = { "Imp", "Voidwalker", "Succubus", "Felhunter" }
+local PET_FAMILIES = { "Voidwalker", "Succubus", "Felhunter", "Imp" } -- the order of the columns in settings
 local PET_ABILITIES = {
   Imp        = { "Firebolt", "Fire Shield", "Phase Shift", "Blood Pact" },
   Voidwalker = { "Torment", "Suffering", "Sacrifice", "Consume Shadows" },
@@ -394,12 +438,20 @@ local function PetChoices(family)
   return list
 end
 
+-- Defaults: Pet 1 = each demon's key ability, Pet 2 = its second; 3 and 4 empty.
+local PET_DEFAULTS = {
+  Voidwalker = { "Sacrifice", "Suffering" },
+  Succubus   = { "Seduction", "Lesser Invisibility" },
+  Felhunter  = { "Spell Lock", "Devour Magic" },
+  Imp        = { "Fire Shield", "Phase Shift" },
+}
 local function PetLayout(family)
   db.petLayout = db.petLayout or {}
   local layout = db.petLayout[family]
   if not layout then
     layout = {}
-    for i = 1, PET_BUTTONS do layout[i] = PET_ABILITIES[family][i] or false end
+    local d = PET_DEFAULTS[family] or {}
+    for i = 1, PET_BUTTONS do layout[i] = d[i] or false end
     db.petLayout[family] = layout
   end
   return layout
@@ -446,21 +498,121 @@ end
 
 -- The icon for Pet button i: the ability it does for the demon you have out; with no
 -- demon out, the last icon seen for one of its choices (or the demon's summon icon).
-local SUMMON_IDS = { Imp = 688, Voidwalker = 697, Succubus = 712, Felhunter = 691 }
-local function PetIcon(i)
-  if petButtons[i].texture then return petButtons[i].texture end
-  if not db then return "INV_Misc_QuestionMark" end
-  for _, family in ipairs(PET_FAMILIES) do
-    local choice = PetLayout(family)[i]
-    if choice and db.petIcons and db.petIcons[choice] then return db.petIcons[choice] end
+-- An empty Pet button (the demon that's out has nothing on it, or nothing is set at all) shows
+-- one of these, never a "?" and never another demon's ability. Each button gets a different
+-- one, picked at random when you log in and again each time the settings window opens (never one
+-- shown on an empty button last time, when there are enough left).
+local PET_EMPTY_POOL = { "Spell_Nature_RemoveDisease", "Ability_Creature_Poison_05",
+  "INV_Misc_Bone_ElfSkull_01", "Spell_Shadow_SoulLeech_3", "INV_Misc_Bag_28_Halloween",
+  "Spell_Frost_SummonWaterElemental", "INV_Misc_Bone_Skull_01", "INV_Misc_CandySkull",
+  "INV_Misc_Bone_HumanSkull_02", "Achievement_Halloween_Ghost_01", "Spell_Holy_TurnUndead",
+  "inv_inscription_tarotundeath", "spell_deathknight_unholypresence", "achievement_boss_ladydeathwhisper",
+  "spell_deathknight_strangulate", "spell_shadow_deathsembrace", "spell_shadow_devouringplague",
+  "spell_shadow_demonicempathy", "spell_shadow_skull", "spell_fire_totemofwrath", "spell_fire_lavaspawn",
+  "inv_misc_firedancer_01", "spell_frost_frostarmor", "ability_warlock_demonicempowerment" }
+local petEmpty = {}
+-- Icons for picks while that demon isn't out: the one remembered from when it was, else these.
+local CHOICE_ICONS = {
+  ["Torment"] = "Spell_Shadow_GatherShadows", ["Suffering"] = "Spell_Shadow_BlackPlague",
+  ["Sacrifice"] = "Spell_Shadow_SacrificialShield", ["Consume Shadows"] = "Spell_Shadow_AntiShadow",
+  ["Firebolt"] = "Spell_Fire_FireBolt", ["Fire Shield"] = "Spell_Fire_FireArmor",
+  ["Phase Shift"] = "Spell_Shadow_ImpPhaseShift", ["Blood Pact"] = "Spell_Shadow_BloodBoil",
+  ["Seduction"] = "Spell_Shadow_MindSteal", ["Lash of Pain"] = "Spell_Shadow_Curse",
+  ["Soothing Kiss"] = "Spell_Shadow_SoothingKiss", ["Lesser Invisibility"] = "Spell_Magic_LesserInvisibilty",
+  ["Spell Lock"] = "Spell_Shadow_MindRot", ["Devour Magic"] = "Spell_Nature_Purge",
+  ["Tainted Blood"] = "Spell_Shadow_LifeDrain", ["Paranoia"] = "Spell_Shadow_AuraOfDarkness",
+  PET_ACTION_ATTACK = "Ability_GhoulFrenzy", PET_ACTION_FOLLOW = "Ability_Tracking",
+  PET_ACTION_WAIT = "Spell_Nature_TimeStop", PET_MODE_PASSIVE = "Ability_Seal",
+  PET_MODE_DEFENSIVE = "Ability_Defend", PET_MODE_AGGRESSIVE = "Ability_Racial_BloodRage",
+}
+local function ChoiceIcon(choice)
+  if not choice then return nil end
+  return (db.petIcons and db.petIcons[choice]) or CHOICE_ICONS[choice]
+end
+-- Demonic Sacrifice: which demon you sacrificed, from the buff it left on you (nil if none)
+local SACRIFICE_BUFFS = { [18789] = "Imp", [18790] = "Voidwalker", [18791] = "Succubus", [18792] = "Felhunter" }
+local function SacrificedDemon()
+  local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+  if not get then return nil end
+  for id, family in pairs(SACRIFICE_BUFFS) do
+    local ok, aura = pcall(get, id)
+    if ok and aura and not Hidden(aura) then return family end
   end
-  for _, family in ipairs(PET_FAMILIES) do
-    if PetLayout(family)[i] and SUMMON_IDS[family] and Known(SUMMON_IDS[family]) then
-      return GetSpellTexture(SUMMON_IDS[family])
+end
+-- The icon of what this button does right now, or nil when it is empty.
+local function PetPickIcon(i)
+  if petButtons[i].texture then return petButtons[i].texture end -- the demon that's out: its ability
+  if not db then return nil end
+  local family = UnitExists("pet") and UnitCreatureFamily("pet")
+  if family and not Hidden(family) and PET_ABILITIES[family] then
+    -- out: a pick it doesn't have on its bar yet (not learned) still shows that pick's icon
+    return ChoiceIcon(PetLayout(family)[i])
+  end
+  -- No demon out. Sacrificed one (Demonic Sacrifice buff up): that demon's pick, or empty.
+  local sac = SacrificedDemon()
+  if sac then return ChoiceIcon(PetLayout(sac)[i]) end
+  -- Otherwise the first pick from left to right (Voidwalker, Succubus, Felhunter, Imp).
+  for _, f in ipairs(PET_FAMILIES) do
+    local icon = ChoiceIcon(PetLayout(f)[i])
+    if icon then return icon end
+  end
+end
+local function PetIcon(i)
+  return PetPickIcon(i) or petEmpty[i] or PET_EMPTY_POOL[1]
+end
+
+-- New random icons for the empty buttons: never one shown on an empty button the last time
+-- (remembered across reloads), unless there aren't enough left; then the ones shown longest
+-- ago come back first. Every button gets a different one.
+local function Shuffle(t)
+  for k = #t, 2, -1 do
+    local j = math.random(k)
+    t[k], t[j] = t[j], t[k]
+  end
+  return t
+end
+-- An icon this game client doesn't have would show as "?": those are skipped. The game
+-- tells us by giving no file for the icon's path. Checked once per icon, then remembered.
+local iconOK = {}
+local function IconExists(name)
+  if iconOK[name] == nil then
+    if GetFileIDFromPath then
+      local ok, id = pcall(GetFileIDFromPath, "Interface\\Icons\\" .. name)
+      iconOK[name] = (ok and id and id ~= 0) and true or false
+    else
+      iconOK[name] = true -- can't check in this client: trust the list
     end
   end
-  return "INV_Misc_QuestionMark"
+  return iconOK[name]
 end
+local function RollPetEmpty()
+  local last = {}
+  for _, icon in ipairs(db and db.petEmptyLast or {}) do last[icon] = true end
+  local fresh, stale = {}, {}
+  for _, icon in ipairs(PET_EMPTY_POOL) do
+    if not IconExists(icon) then -- missing in this client: skip it, the next one is used
+    elseif last[icon] then stale[#stale + 1] = icon else fresh[#fresh + 1] = icon end
+  end
+  if #fresh + #stale == 0 then fresh[1] = "Spell_Shadow_SoulLeech_3" end -- never happens, but never a "?"
+  Shuffle(fresh); Shuffle(stale)
+  for _, icon in ipairs(stale) do fresh[#fresh + 1] = icon end -- fresh first, then the old ones
+  local n, shown = 0, {}
+  for i = 1, PET_BUTTONS do -- empty buttons get the freshest icons
+    if not PetPickIcon(i) then
+      n = n + 1
+      petEmpty[i] = fresh[n] or fresh[1]
+      shown[#shown + 1] = petEmpty[i]
+    end
+  end
+  for i = 1, PET_BUTTONS do -- the rest too, in case one becomes empty later
+    if PetPickIcon(i) then
+      n = n + 1
+      petEmpty[i] = fresh[n] or fresh[((n - 1) % #fresh) + 1]
+    end
+  end
+  if db then db.petEmptyLast = shown end
+end
+RollPetEmpty()
 
 ---------------------------------------------------------------------------
 -- 4. Tracker window: a small stack of bars, like Simple Session Tracker's timer bars.
@@ -489,6 +641,8 @@ local function PlayerBuffs()
     if Hidden(exp) then exp = nil end
     list[name] = { dur = dur, exp = exp }
   end
+  -- no buffs at all while in combat is far more likely hidden than real: treat as "can't tell"
+  if next(list) == nil and (InCombatLockdown() or UnitAffectingCombat("player")) then return nil end
   return list
 end
 
@@ -498,11 +652,6 @@ local function HasAny(buffs, ...)
     local n = SpellName((select(i, ...)))
     if n and buffs[n] then return buffs[n] end
   end
-end
-
-local function ItemReady(id)
-  local start = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(id)
-  return start == 0
 end
 
 local function Clock(sec)
@@ -536,30 +685,33 @@ local REMINDERS = {
   { key = "rArmor", label = "Demon Armor",
     icon = function() return GetSpellTexture(Known(706) and 706 or 687) end,
     eval = function(b)
-      if not b or not (Known(687) or Known(706)) then return end
+      if not (Known(687) or Known(706)) then return end
+      if not b then return "?" end -- buffs hidden (in combat): keep what it showed
       local a = HasAny(b, 706, 687)
       if a then return Timed(a) end
       return "bad", 1, "Missing"
     end },
   { key = "rPet", label = "Demon", icon = function() return GetSpellTexture(688) end,
     eval = function(b)
-      if not b or not Known(688) then return end
+      if not Known(688) then return end
+      if not b then return "?" end
       if UnitExists("pet") and not UnitIsDead("pet") then return "ok", 1, UnitCreatureFamily("pet") or "Out" end
       if IsMounted() or HasAny(b, 18789, 18790, 18791, 18792) then return end -- no pet on purpose
       return "bad", 1, "None out"
     end },
   { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
     eval = function(b)
-      if not b or not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
+      if not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
+      if not b then return "?" end
       if HasAny(b, 19028) then return "ok", 1, "On" end
       return "bad", 1, "Missing"
     end },
-  { key = "rWeapon", label = "Weapon oil / stone",
+  { key = "rWeapon", label = "Weapon stone",
     icon = function() return GetInventoryItemTexture("player", 16) or GetItemIcon(20749) end,
     eval = function()
       if not GetInventoryItemID("player", 16) then return end
       local ok, has, ms = pcall(GetWeaponEnchantInfo)
-      if not ok or Hidden(has) then return end
+      if not ok or Hidden(has) then return "?" end -- hidden: keep what it showed
       if has then
         local left = (not Hidden(ms) and ms or 0) / 1000
         weaponMax = math.max(weaponMax, left)
@@ -568,20 +720,21 @@ local REMINDERS = {
       return "bad", 1, "Missing"
     end },
   { key = "rSoulstone", label = "Soulstone", icon = function() return GetItemIcon(16896) end,
-    eval = function()
+    eval = function(b)
       local left = db.ssUntil and db.ssUntil - time() or 0
       if left > 0 and db.ssTracker then
         return "ok", left / SOULSTONE_TIME, Clock(left), "Soulstone: " .. (db.ssName or "?")
       end
+      -- "Not used" / "Make one" only when a soulstone could be used now: off cooldown, and not
+      -- already on you (Soulstone Resurrection, any rank)
+      if b and HasAny(b, 20707, 20762, 20763, 20764, 20765) then return end
+      if not SoulstoneReady() then return end
       for _, s in ipairs(SOULSTONES) do
-        if GetItemCount(s[1]) > 0 then
-          if ItemReady(s[1]) then return "warn", 1, "Ready" end
-          return
-        end
+        if GetItemCount(s[1]) > 0 then return "bad", 1, "Not used" end
       end
       for _, s in ipairs(SOULSTONES) do
         if Known(s[2]) then
-          if GetItemCount(SHARD_ID) > 0 and ItemReady(s[1]) then return "warn", 1, "Make one" end
+          if GetItemCount(SHARD_ID) > 0 then return "bad", 1, "Make one" end
           return
         end
       end
@@ -602,20 +755,20 @@ local REMINDERS = {
       local cap = math.max(SoulBagSlots(), n, 1)
       return n < (db.shardMin or 5) and "bad" or "ok", n / cap, n .. " / " .. cap
     end },
-  { key = "rInfernal", label = "Infernal Stones", icon = function() return GetItemIcon(5565) end,
+  { key = "rInfernal", label = "Infernal Stones", off = true, icon = function() return GetItemIcon(5565) end,
     eval = function()
       if not Known(1122) then return end
       local n = GetItemCount(5565)
       return n > 0 and "ok" or "bad", 1, tostring(n)
     end },
-  { key = "rFigurine", label = "Demonic Figurines", icon = function() return GetItemIcon(16583) end,
+  { key = "rFigurine", label = "Demonic Figurines", off = true, icon = function() return GetItemIcon(16583) end,
     eval = function()
       if not Known(18540) then return end
       local n = GetItemCount(16583)
       return n > 0 and "ok" or "bad", 1, tostring(n)
     end },
 }
-for _, r in ipairs(REMINDERS) do defaults[r.key] = true end
+for _, r in ipairs(REMINDERS) do defaults[r.key] = not r.off end -- off = not on by default
 defaults.reminders = true
 defaults.remindLocked = false -- unlocked at first so you can drag it where you want
 defaults.trackAttention = true -- on: bars only pop up when something is missing or ready
@@ -683,6 +836,7 @@ end
 local timedShown = false -- a row with a countdown is up: tick it every second
 local function UpdateReminders()
   if not db then return end
+  if not isLock then remind:Hide() return end
   local preview = remind.preview
   local shown = 0
   timedShown = false
@@ -691,6 +845,14 @@ local function UpdateReminders()
     for _, r in ipairs(REMINDERS) do
       if db[r.key] then
         local ok, status, fill, right, label = pcall(r.eval, buffs)
+        -- "?": the game hides what this bar needs right now (it does in combat on WoW Forever).
+        -- Keep showing what it last knew instead of the bar vanishing and coming back.
+        if ok and status == "?" then
+          local last = r.last
+          if last then status, fill, right, label = last[1], last[2], last[3], last[4] else status = nil end
+        elseif ok then
+          r.last = status and { status, fill, right, label } or false
+        end
         if ok and status and (status ~= "ok" or not db.trackAttention or preview) then
           shown = shown + 1
           local f = TrackRow(shown)
@@ -722,26 +884,48 @@ end
 -- button and puts it on your cursor, so you drop it on any action bar like a spell.
 -- Soulstone and pet macros keep their icons in step with what the button will do.
 ---------------------------------------------------------------------------
-local SHARD_ICON = "INV_Misc_Gem_Amethyst_02"
-defaults.drainRank = 1 -- 1-4, or 0 for your highest rank
+-- Spell names come from the game, so the macros work in any client language.
+local function LocalName(id, fallback)
+  local fn = C_Spell and C_Spell.GetSpellName
+  local name = fn and fn(id)
+  if type(name) ~= "string" or name == "" or Hidden(name) then return fallback end
+  return name
+end
 
-local function DrainSpell()
-  local rank = db and db.drainRank or 1
-  if rank == 0 then return "Drain Soul" end
-  return "Drain Soul(Rank " .. rank .. ")"
+-- A stone macro clicks its secure button twice: once as a key-down, once as a key-up.
+-- The game's "cast on key down" setting (ActionButtonUseKeyDown, on by default) makes a
+-- secure button act on only one of the two, so exactly one press goes through either way.
+-- (A plain /click is a key-up only, which the button ignores when the setting is on.)
+local function ClickBody(name)
+  return "/click " .. name .. " LeftButton 1\n/click " .. name .. " LeftButton"
+end
+-- The stone buttons read the right state either way: the macro's first line names what a
+-- press will do. Have the stone: the item (bright when ready, dark on cooldown, its tooltip).
+-- Don't: your best "Create ...stone" spell, which shows your Soul Shard count (a spell that
+-- needs a reagent shows the reagent count) and is dim only when you can't make one.
+-- The "()" ends the name, so "(Major)" in it isn't read as a rank. The icon stays our own.
+-- Only rewritten when the state changes (bags, out of combat), so it costs next to nothing.
+local function StateLine(itemID, createIDs)
+  if itemID then return "#showtooltip item:" .. itemID .. "\n" end
+  for _, id in ipairs(createIDs) do
+    if Known(id) then
+      local name = LocalName(id, nil)
+      if name then return "#showtooltip " .. name .. "()\n" end
+    end
+  end
+  return ""
+end
+local SOULSTONE_CREATE = {}
+for i, s in ipairs(SOULSTONES) do SOULSTONE_CREATE[i] = s[2] end
+-- the soulstone you have (its item ID), or nil
+local function SoulstoneHeld()
+  if stone:GetAttribute("type") ~= "item" then return nil end
+  return tonumber((stone:GetAttribute("item") or ""):match("%d+"))
 end
 
 local ACTIONS = {
-  -- #showtooltip names the spell, so the bar shows Drain Soul's icon, cooldown and range.
-  { key = "drain", label = "Drain Soul", macro = "WLF Drain Soul",
-    body = function()
-      return "#showtooltip " .. DrainSpell() .. "\n/click WarlockForeverShardTrim\n/cast " .. DrainSpell()
-    end,
-    icon = function() return GetSpellTexture(1120) or "INV_Misc_QuestionMark" end },
-  { key = "trim", label = "Shard Trim", macro = "WLF Shard Trim",
-    body = "/click WarlockForeverShardTrim", icon = function() return SHARD_ICON end },
   { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
-    body = "/click WarlockForeverSoulstone",
+    body = function() return StateLine(SoulstoneHeld(), SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone") end,
     icon = function()
       local t = stone:GetAttribute("type")
       if t == "item" then return GetItemIcon(tonumber((stone:GetAttribute("item") or ""):match("%d+"))) end
@@ -753,42 +937,20 @@ local ACTIONS = {
 local STONE_ACTIONS = {}
 for _, s in ipairs(STONE_BUTTONS) do
   local fallback = s.ranks[#s.ranks][2]
-  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label, body = "/click " .. s.name,
+  local creates = {}
+  for i, r in ipairs(s.ranks) do creates[i] = r[1] end
+  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label,
+    -- Spellstone / Firestone you have: use it, then /use 16 targets your equipped weapon (main
+    -- hand), so it's applied in the same press. Only added while you have one, so it never
+    -- fires a weapon's own on-use effect.
+    body = function()
+      local body = StateLine(s.itemID, creates) .. ClickBody(s.name)
+      if s.apply and s.have then return body .. "\n/use 16" end
+      return body
+    end,
     icon = function() return s.icon or GetItemIcon(fallback) end }
   ACTIONS[#ACTIONS + 1] = a
   STONE_ACTIONS[#STONE_ACTIONS + 1] = a
-end
--- Summon buttons: Fel Domination first when you know it (and it's turned on), then the summon,
--- in one press. The game allows both because Fel Domination is instant and off the global cooldown.
-local FEL_DOMINATION = 18708
--- Soul Link on the summon button (optional): once this demon is out and Soul Link is
--- missing, the same button casts Soul Link on your next press. Never casts on its own
--- (one action per key press); the button is switched out of combat.
-local SOUL_LINK = 19028
-local function WantsSoulLink(family)
-  if not (db and db.summonSoulLink and Known(SOUL_LINK)) then return false end
-  if not UnitExists("pet") or UnitIsDead("pet") or UnitCreatureFamily("pet") ~= family then return false end
-  local buffs = PlayerBuffs()
-  return buffs ~= nil and not HasAny(buffs, SOUL_LINK)
-end
-local SUMMON_ACTIONS = {}
-for _, d in ipairs({ { "Imp", 688 }, { "Voidwalker", 697 }, { "Succubus", 712 }, { "Felhunter", 691 } }) do
-  local spell = "Summon " .. d[1]
-  local a = { key = "summon" .. d[1], label = d[1], macro = "WLF " .. spell,
-    body = function()
-      if WantsSoulLink(d[1]) then -- [pet:X] guard: if the demon changed since, it summons instead
-        local c = "[pet:" .. d[1] .. "] Soul Link; " .. spell
-        return "#showtooltip " .. c .. "\n/cast " .. c
-      end
-      local fd = db and db.felDom and Known(FEL_DOMINATION) and "/cast Fel Domination\n" or ""
-      return "#showtooltip " .. spell .. "\n" .. fd .. "/cast " .. spell
-    end,
-    icon = function()
-      return GetSpellTexture(WantsSoulLink(d[1]) and SOUL_LINK or d[2]) or "INV_Misc_QuestionMark"
-    end,
-    panelIcon = function() return GetSpellTexture(d[2]) end }
-  ACTIONS[#ACTIONS + 1] = a
-  SUMMON_ACTIONS[#SUMMON_ACTIONS + 1] = a
 end
 -- Pet macros are plain /cast lines with [pet:Imp]-style conditions, so the game itself
 -- swaps the button's icon (#showtooltip) and ability the moment you change demons,
@@ -818,7 +980,7 @@ for i = 1, PET_BUTTONS do
   local a = { key = "pet" .. i, label = "Pet " .. i, macro = "WLF Pet " .. i,
     body = function() return PetMacroBody(i) end,
     icon = function() return PetIcon(i) end,
-    panelIcon = function() return petButtons[i].texture or "INV_Misc_QuestionMark" end }
+    panelIcon = function() return PetIcon(i) end }
   ACTIONS[#ACTIONS + 1] = a
   PET_ACTIONS[i] = a
 end
@@ -851,6 +1013,7 @@ end
 
 -- Makes (or refreshes) the macro and picks it up. Called from a click or drag.
 local function PickupAction(a)
+  if not isLock then return Say("this character isn't a warlock: the buttons only work on warlocks.") end
   if InCombatLockdown() then return Say("can't make macros in combat.") end
   local index = FindMacro(a)
   if index == 0 then
@@ -866,10 +1029,12 @@ local function PickupAction(a)
   if index and index > 0 then PickupMacro(index) end
 end
 
--- Keeps existing macros current: icons, the Drain Soul rank, blank names (out of combat only).
+-- Keeps existing macros current: icons, bodies, blank names (out of combat only).
 local macroState = {}
+local panel -- the settings window, once built (declared here so the macro refresh can see it)
 local function UpdateMacroIcons()
-  if InCombatLockdown() then return end
+  if panel and panel:IsShown() and panel.RefreshPetIcons then Safe(panel.RefreshPetIcons) end
+  if not isLock or InCombatLockdown() then return end
   local map = MacroIndexes()
   for _, a in ipairs(ACTIONS) do
     local index = FindMacro(a, map)
@@ -887,7 +1052,6 @@ end
 -- Settings window (/wlf): its own small window in the same flat style as
 -- Simple Session Tracker. Built on first open only, so it costs nothing until used.
 ---------------------------------------------------------------------------
-local panel
 local panelError
 
 local function Tip(owner, title, text)
@@ -901,7 +1065,7 @@ local function BuildPanel()
   local o = CreateFrame("Frame", "WarlockForeverOptions", UIParent)
   panel = o
   o:SetSize(830, 400) -- three columns; height set at the end
-  o:SetPoint("CENTER")
+  o:SetPoint("CENTER", 0, 100) -- a little above the middle (kept on screen by SetClampedToScreen)
   o:SetFrameStrata("HIGH")
   o:SetToplevel(true)
   o:SetClampedToScreen(true)
@@ -934,7 +1098,21 @@ local function BuildPanel()
   close:SetScript("OnEnter", function(self) cx:SetTextColor(1, 0.3, 0.3) Tip(self, "Close", "Open again with /wlf.") end)
   close:SetScript("OnLeave", function() cx:SetTextColor(1, 1, 1) GameTooltip:Hide() end)
 
-  local y, x = -36, 14
+  local TOP = isLock and -36 or -64
+  if not isLock then
+    local strip = o:CreateTexture(nil, "ARTWORK")
+    strip:SetPoint("TOPLEFT", 0, -26)
+    strip:SetPoint("TOPRIGHT", 0, -26)
+    strip:SetHeight(26)
+    strip:SetColorTexture(0.45, 0.08, 0.08, 0.9)
+    local warn = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    warn:SetPoint("LEFT", strip, "LEFT", 12, 0)
+    warn:SetPoint("RIGHT", strip, "RIGHT", -12, 0)
+    warn:SetJustifyH("LEFT")
+    warn:SetText("|cffffd100Not a warlock:|r Warlock Forever does nothing on this character. "
+      .. "Settings here are shared with your warlocks.")
+  end
+  local y, x = TOP, 14
   local refreshers = {}
   -- a section header: gold title with a thin purple line under it
   local function Section(text, width)
@@ -956,9 +1134,19 @@ local function BuildPanel()
     local t = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     t:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     t:SetText(label)
+    cb.label = t
     cb:SetScript("OnClick", function(self)
+      -- a sub-option can't change while the option above it is off
+      if self.parentKey and not db[self.parentKey] then
+        self:SetChecked(db[key])
+        return
+      end
       db[key] = self:GetChecked() and true or false
       if after then Safe(after) end
+      if o.UpdateDeps then
+        Safe(o.UpdateDeps)
+        C_Timer.After(0, function() Safe(o.UpdateDeps) end) -- again next frame, after the click settles
+      end
     end)
     if tip then
       cb:SetScript("OnEnter", function(self) Tip(self, label, tip) end)
@@ -967,6 +1155,31 @@ local function BuildPanel()
     refreshers[#refreshers + 1] = function() cb:SetChecked(db[key]) end
     y = y - 24
     return cb
+  end
+
+  -- Sub-options gray out (and can't be clicked) while the option above them is off.
+  -- They keep their value, so turning the option back on brings them back as they were.
+  local deps = {}
+  local function DependsOn(key, widget, label)
+    if not widget then return end
+    if widget.SetChecked then widget.parentKey = key end -- a checkbox: also refuses clicks while off
+    deps[#deps + 1] = { key = key, w = widget, label = label or widget.label }
+  end
+  local function GrayOne(d)
+    local on = db[d.key] and true or false
+    if d.w.Enable then
+      if on then d.w:Enable() else
+        if d.w.ClearFocus then d.w:ClearFocus() end
+        d.w:Disable()
+      end
+    end
+    d.w:SetAlpha(on and 1 or 0.45)
+    if d.label and d.label.SetTextColor then
+      if on then d.label:SetTextColor(1, 1, 1) else d.label:SetTextColor(0.5, 0.5, 0.5) end
+    end
+  end
+  o.UpdateDeps = function()
+    for _, d in ipairs(deps) do Safe(GrayOne, d) end -- one odd widget never stops the rest
   end
 
   -- Icon you drag onto an action bar (or click, then click a bar slot).
@@ -1044,65 +1257,84 @@ local function BuildPanel()
     t:SetText(label)
     local dd = Dropdown(width, x + COL_WIDTH - width, y, options, get, set)
     y = y - 32
-    return dd
+    return dd, t
   end
   local function Gap() y = y - 10 end
 
-  ---------------------------------------------------------------- Column 1: buttons
+  ---------------------------------------------------------------- Column 1: shards and summoning
   Section("Soul Shards")
-  Hint("Drag these to your action bar.")
-  DragRow({ ACTIONS[1], ACTIONS[2] })
-  Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag is full, "
-    .. "deletes the Soul Shard in the soul bag's last slot so the new one has room. Never touches any other bag "
-    .. "or any other item.")
-  Box("Chat line when a shard is deleted", "announce", nil, 18)
-  DropRow("Drain Soul rank", 130, function()
-    return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest" } }
-  end, function() return db.drainRank end, function(v)
-    db.drainRank = v
-    Safe(UpdateMacroIcons)
-  end)
+  Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag "
+    .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item "
+    .. "or any other bag.")
+  DependsOn("shardTrim", Box("Chat line when a shard is deleted", "announce", nil, 18))
+  Hint("Tip: put Rank 1 Drain Soul from your spellbook on your bar. Same shard for much less mana, and "
+    .. "Shard Trim works with every rank.")
   Gap()
 
-  Section("Stones")
-  Hint("Uses the stone you have, or creates one when you have none.")
-  DragRow({ ACTIONS[3], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
-  local function StoneChanged()
-    UpdateStoneButtons()
-    Safe(UpdateMacroIcons)
+  Section("Summoning a player")
+  Hint("Ritual of Summoning pressed from your bar.")
+  Box("Announce in party or raid", "summonAnnounce", "One line in party or raid chat when you press Ritual of Summoning. "
+    .. "On by default; untick to stay quiet.")
+  do -- your own message; {target} becomes the name, empty uses the default (shown grayed)
+    local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
+    e:SetSize(COL_WIDTH - 24, 20)
+    e:SetPoint("TOPLEFT", x + 24, y)
+    e:SetAutoFocus(false)
+    e:SetMaxLetters(200)
+    local ph = e:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ph:SetPoint("LEFT", 2, 0)
+    ph:SetPoint("RIGHT", -2, 0)
+    ph:SetJustifyH("LEFT")
+    ph:SetWordWrap(false)
+    ph:SetText(SUMMON_MSG_DEFAULT)
+    local function ShowPlaceholder() ph:SetShown(e:GetText() == "" and not e:HasFocus()) end
+    local function Save(self)
+      local text = self:GetText():gsub("^%s+", ""):gsub("%s+$", "")
+      db.summonMsg = text ~= "" and text or nil
+      self:SetText(db.summonMsg or "")
+      ShowPlaceholder()
+    end
+    e:SetScript("OnEditFocusGained", ShowPlaceholder)
+    e:SetScript("OnEditFocusLost", Save)
+    e:SetScript("OnTextChanged", ShowPlaceholder)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    e:SetScript("OnEscapePressed", function(self) self:SetText(db.summonMsg or "") self:ClearFocus() end)
+    e:SetScript("OnEnter", function(self)
+      Tip(self, "Summon message", "Your own line. {target} becomes the name of who you're summoning. "
+        .. "Leave it empty to use: " .. SUMMON_MSG_DEFAULT)
+    end)
+    e:SetScript("OnLeave", GameTooltip_Hide)
+    refreshers[#refreshers + 1] = function() e:SetText(db.summonMsg or "") ShowPlaceholder() end
+    DependsOn("summonAnnounce", e)
+    y = y - 22
+    local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h:SetPoint("TOPLEFT", x + 26, y)
+    h:SetText("{target} becomes their name. Empty: the default.")
+    DependsOn("summonAnnounce", h)
+    y = y - 16
   end
-  for _, s in ipairs(STONE_BUTTONS) do
-    Box(s.label .. " button", s.key, "Turn off and the " .. s.label .. " button does nothing.", nil, StoneChanged)
-  end
-  Gap()
-
-  Section("Summon demons")
-  Hint("One button per demon.")
-  DragRow(SUMMON_ACTIONS)
-  Box("Fel Domination first", "felDom", "When you know Fel Domination, each summon button casts it first "
-    .. "(instant, off the global cooldown), so the demon comes in fast.", nil, function() Safe(UpdateMacroIcons) end)
-  Box("Then Soul Link", "summonSoulLink", "Once the demon is out and Soul Link is missing, the same summon button "
-    .. "casts Soul Link on your next press (its icon turns into Soul Link). Addons can't cast it for you on their own.", nil,
-    function() Safe(UpdateMacroIcons) end)
   local col1Y = y
 
   ---------------------------------------------------------------- Column 2: alerts
-  x, y = 290, -36
+  x, y = 290, TOP
   Section("Nightfall alert")
   Hint("Purple proc art when Shadow Trance procs (your next Shadow Bolt is instant).")
   Box("Show the alert", "nightfall", "Like a mage's proc, in warlock purple.", nil, UpdateNightfall)
-  Box("Sound", "nightfallSound", "Play the game's proc sound with the alert.", 18)
+  DependsOn("nightfall", Box("Sound", "nightfallSound", "Play the game's proc sound with the alert.", 18))
   -- the style picker, with a live preview under it: a Noggenfogger skeleton seen from behind,
   -- with the art around it, so the real art never covers the settings
   local mini, MiniRefresh
-  DropRow("Style", 130, function()
+  local styleDD, styleLabel = DropRow("Style", 130, function()
     return { { "sides", "Both sides" }, { "top", "Across the top" }, { "both", "Sides and top" } }
   end, function() return db.nightfallStyle end, function(v)
     db.nightfallStyle = v
     Safe(UpdateNightfall)
     Safe(MiniRefresh)
   end)
+  DependsOn("nightfall", styleDD, styleLabel)
+  if not styleDD then DependsOn("nightfall", styleLabel) end
   mini = CreateFrame("Frame", nil, o)
+  DependsOn("nightfall", mini)
   mini:SetSize(COL_WIDTH, 110)
   mini:SetPoint("TOPLEFT", x, y)
   do
@@ -1163,64 +1395,30 @@ local function BuildPanel()
   y = y - 120
   Gap()
 
-  Section("Summoning a player")
-  Hint("Ritual of Summoning pressed from your bar.")
-  Box("Announce in party or raid", "summonAnnounce", "One line in party or raid chat when you press Ritual of Summoning. "
-    .. "Off unless you turn it on.")
-  do -- your own message; {target} becomes the name, empty uses the default (shown grayed)
-    local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
-    e:SetSize(COL_WIDTH - 24, 20)
-    e:SetPoint("TOPLEFT", x + 24, y)
-    e:SetAutoFocus(false)
-    e:SetMaxLetters(200)
-    local ph = e:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    ph:SetPoint("LEFT", 2, 0)
-    ph:SetPoint("RIGHT", -2, 0)
-    ph:SetJustifyH("LEFT")
-    ph:SetWordWrap(false)
-    ph:SetText(SUMMON_MSG_DEFAULT)
-    local function ShowPlaceholder() ph:SetShown(e:GetText() == "" and not e:HasFocus()) end
-    local function Save(self)
-      local text = self:GetText():gsub("^%s+", ""):gsub("%s+$", "")
-      db.summonMsg = text ~= "" and text or nil
-      self:SetText(db.summonMsg or "")
-      ShowPlaceholder()
-    end
-    e:SetScript("OnEditFocusGained", ShowPlaceholder)
-    e:SetScript("OnEditFocusLost", Save)
-    e:SetScript("OnTextChanged", ShowPlaceholder)
-    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    e:SetScript("OnEscapePressed", function(self) self:SetText(db.summonMsg or "") self:ClearFocus() end)
-    e:SetScript("OnEnter", function(self)
-      Tip(self, "Summon message", "Your own line. {target} becomes the name of who you're summoning. "
-        .. "Leave it empty to use: " .. SUMMON_MSG_DEFAULT)
-    end)
-    e:SetScript("OnLeave", GameTooltip_Hide)
-    refreshers[#refreshers + 1] = function() e:SetText(db.summonMsg or "") ShowPlaceholder() end
-    y = y - 22
-    local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    h:SetPoint("TOPLEFT", x + 26, y)
-    h:SetText("{target} becomes their name. Empty: the default.")
-    y = y - 16
-  end
   local col2Y = y
 
-  ---------------------------------------------------------------- Column 3: tracker
-  x, y = 560, -36
+  ---------------------------------------------------------------- Column 3: the tracker, options then its bars
+  x, y = 560, TOP
   Section("Tracker")
   Hint("Small bars on screen: red when missing, yellow when ready to use.")
-  Box("Show the tracker", "reminders", "A small stack of bars for the things you turn on below.", nil, RemindRefresh)
-  Box("Only show what needs attention", "trackAttention", "On: a bar only pops up when something is missing (red) "
+  Box("Show the tracker", "reminders", "A small stack of bars on screen, one for each bar you turn on below.", nil, RemindRefresh)
+  local attn = Box("Only show what needs attention", "trackAttention", "On: a bar only pops up when something is missing (red) "
     .. "or ready to use (yellow). Off: every bar stays up, with time left on the purple ones.", 18, RemindRefresh)
-  Box("Lock in place", "remindLocked", "Unlocked: drag the tracker to move it. Every bar you turned on shows "
+  DependsOn("reminders", attn)
+  local lock = Box("Lock in place", "remindLocked", "Unlocked: drag the tracker to move it. Every bar you turned on shows "
     .. "while this window is open so you can place it.", 18, RemindRefresh)
+  DependsOn("reminders", lock)
   Gap()
-  Section("Bars")
+  Hint("Bars to show:")
   for _, r in ipairs(REMINDERS) do
-    Box(r.label, r.key, nil, nil, RemindRefresh)
+    local cb = Box(r.label, r.key, nil, nil, RemindRefresh)
     if r.key == "rSoulstone" then
-      Box("Who has it, and time left", "ssTracker", "After you soulstone someone, the bar shows their name and the "
-        .. "30 minutes counting down.", 18, RemindRefresh)
+      local who = Box("Who has it, and time left", "ssTracker", "After you soulstone someone, the bar shows their name and the "
+        .. "30 minutes counting down. It ends early when they use it or lose it, if they're in your group and nearby.", 18, function()
+          RemindRefresh()
+          if WatchSoulstone then WatchSoulstone() end -- start or stop following who has it
+        end)
+      DependsOn("rSoulstone", who)
     elseif r.key == "rShards" then
       local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       t:SetPoint("TOPLEFT", x + 28, y - 4)
@@ -1231,27 +1429,49 @@ local function BuildPanel()
       e:SetAutoFocus(false)
       e:SetNumeric(true)
       e:SetMaxLetters(2)
+      -- always shows your number; grayed out and not clickable while the Soul Shards bar is off
+      local function Show() e:SetText(tostring(db.shardMin or 5)) end
       local function Save(self)
-        db.shardMin = tonumber(self:GetText()) or db.shardMin or 5
-        self:SetText(tostring(db.shardMin))
+        local n = tonumber(self:GetText())
+        if n == 0 then
+          -- 0 means "never warn": the Soul Shards bar goes off, your last number is kept
+          db[r.key] = false
+          cb:SetChecked(false)
+          Safe(o.UpdateDeps)
+        elseif n then
+          db.shardMin = n
+        end
+        Show()
         Safe(RemindRefresh)
       end
       e:SetScript("OnEnterPressed", function(self) Save(self) self:ClearFocus() end)
       e:SetScript("OnEditFocusLost", Save)
       e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-      refreshers[#refreshers + 1] = function() e:SetText(tostring(db.shardMin or 5)) end
+      DependsOn(r.key, e, t)
+      refreshers[#refreshers + 1] = Show
       y = y - 22
     end
   end
   local col2Y = math.min(col2Y, y)
+  refreshers[#refreshers + 1] = function() Safe(o.UpdateDeps) end
 
   -- Full width: Pet buttons. Rows = buttons (drag icon), columns = demons.
   x, y = 14, math.min(col1Y, col2Y) - 14
-  Section("Pet buttons", 796)
-  local ph = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  ph:SetPoint("TOPLEFT", x + 2, y)
-  ph:SetText("Drag a button to your bar, then pick what it does for each demon. It follows the demon you have out.")
-  y = y - 22
+  Section("Buttons for your bar", 796)
+  -- a small gold label with a gray note beside it, one line
+  local function Sub(text, note)
+    local s = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    s:SetPoint("TOPLEFT", x + 2, y)
+    s:SetText(text)
+    local n = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    n:SetPoint("LEFT", s, "RIGHT", 8, 0)
+    n:SetText(note)
+    y = y - 20
+  end
+  Sub("Stones", "Drag onto an action bar. Uses the stone you have, or creates one when you have none.")
+  DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
+  y = y - 4
+  Sub("Pet 1-4", "Drag onto an action bar, then pick what each does for each demon. It follows the demon you have out.")
   local COL_W, LEFT = 150, 70
   for c, family in ipairs(PET_FAMILIES) do
     local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1260,6 +1480,8 @@ local function BuildPanel()
   end
   y = y - 16
   local petIcons = {}
+  -- demon summoned, dismissed or sacrificed while the window is open: icons follow at once
+  o.RefreshPetIcons = function() for _, icon in ipairs(petIcons) do icon:Refresh() end end
   for r = 1, PET_BUTTONS do
     petIcons[r] = DragButton(PET_ACTIONS[r], x, y, false)
     local pl = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1290,9 +1512,34 @@ local function BuildPanel()
     Safe(UpdateMacroIcons)
     for _, f in ipairs(refreshers) do Safe(f) end
   end)
+  -- Every option back to how it ships; where you put the tracker and your macros stay.
+  local restore = CreateFrame("Button", nil, o, "UIPanelButtonTemplate")
+  restore:SetSize(140, 22)
+  restore:SetPoint("TOPRIGHT", -14, y)
+  restore:SetText("Restore defaults")
+  restore:SetScript("OnClick", function()
+    if InCombatLockdown() then return Say("can't change that in combat.") end
+    for k, v in pairs(defaults) do db[k] = v end
+    db.petLayout, db.summonMsg = nil, nil
+    UpdateStoneButtons()
+    Safe(UpdateNightfall)
+    Safe(UpdatePetBar)
+    Safe(UpdateMacroIcons)
+    for _, f in ipairs(refreshers) do Safe(f) end
+    Safe(RemindRefresh)
+    if WatchSoulstone then Safe(WatchSoulstone) end -- "Who has it" is off again: stop following
+    Say("settings restored to their defaults.")
+  end)
+  restore:SetScript("OnEnter", function(self)
+    Tip(self, "Restore defaults", "Puts every option back to how the addon ships. Where you placed the tracker "
+      .. "and the buttons on your bars stay.")
+  end)
+  restore:SetScript("OnLeave", GameTooltip_Hide)
   y = y - 34
 
   o:SetHeight(-y)
+  -- a change made outside the window (/wlf trim, /wlf quiet) shows at once if it's open
+  o.Refresh = function() for _, f in ipairs(refreshers) do Safe(f) end end
   -- Any screen size or UI scale: when the window is taller or wider than the screen,
   -- it shrinks to fit (never grows past its normal size).
   o.Fit = function()
@@ -1307,6 +1554,8 @@ local function BuildPanel()
   watch:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
   watch:SetScript("OnEvent", function() C_Timer.After(0.2, function() Safe(o.Fit) end) end)
   o:SetScript("OnShow", function()
+    Safe(RollPetEmpty) -- new random icons for empty Pet buttons
+    Safe(UpdateMacroIcons)
     Safe(o.Fit)
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
@@ -1342,7 +1591,7 @@ end
 -- Many events can fire at once (auras especially): batch them into one check.
 local reminderQueued = false
 local function QueueReminders()
-  if reminderQueued or not (db and db.reminders) then return end
+  if reminderQueued or not (isLock and db and db.reminders) then return end
   reminderQueued = true
   C_Timer.After(0.2, function()
     reminderQueued = false
@@ -1350,7 +1599,7 @@ local function QueueReminders()
   end)
 end
 
--- Macro refresh after aura changes (Soul Link on the summon buttons), batched the same way.
+-- Macro refresh (icons and bodies of the stone and pet buttons), batched the same way.
 local macrosQueued = false
 local function QueueMacros()
   if macrosQueued then return end
@@ -1362,7 +1611,7 @@ local function QueueMacros()
 end
 
 -- Countdowns tick once a second while a timed bar is up; otherwise a check every 5 seconds
--- catches things that change without an event (weapon oils, soulstone cooldowns).
+-- catches things that change without an event (weapon stones, soulstone cooldowns).
 local trackTicks = 0
 C_Timer.NewTicker(1, function()
   trackTicks = trackTicks + 1
@@ -1379,11 +1628,18 @@ events:SetScript("OnEvent", function(self, event, arg1)
     for k, v in pairs(defaults) do
       if db[k] == nil then db[k] = v end
     end
+    db.shardOtherBags = nil -- an option from test builds, removed before release
     if db.remindPos then
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
     end
     self:UnregisterEvent("ADDON_LOADED")
+    local _, class = UnitClass("player")
+    isLock = class == nil or class == "WARLOCK" -- unknown this early: count as a warlock
+    if not isLock then
+      remind:Hide()
+      return -- not a warlock: nothing else is listened to, nothing runs
+    end
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
@@ -1394,7 +1650,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
     RefreshAll()
   elseif event == "UNIT_AURA" then
     if arg1 == "player" then Safe(UpdateNightfall) end -- right away: a proc should show at once
-    if db.summonSoulLink then QueueMacros() end -- Soul Link on or off: switch the summon buttons
+    if arg1 == "player" and not UnitExists("pet") then QueueMacros() end -- a sacrifice changes the Pet icons
     QueueReminders()
   elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()
@@ -1417,6 +1673,7 @@ local casts = CreateFrame("Frame")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4)
+  if not isLock then return end
   if event == "UNIT_SPELLCAST_SENT" then
     local target, spellID = a2, a4
     if Hidden(spellID) or not SOULSTONE_USE[spellID] then return end
@@ -1428,9 +1685,78 @@ casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4
       StartSoulstoneTrack(self.pending)
       QueueReminders()
       self.pending = nil
+      if WatchSoulstone then Safe(WatchSoulstone) end
     end
   end
 end))
+
+-- Soulstone ended early (used, or removed): watches only the one person who has it, and
+-- only when their buffs change, so it costs next to nothing. It only ends the timer when
+-- it can really see that person (in your group and nearby) and the buff is gone; when
+-- it can't tell, the 30-minute timer carries on as before.
+do
+  local watch = CreateFrame("Frame")
+  local unit, since, queued = nil, 0, false
+  local function Short(name) return name and (name:match("^([^%-]+)") or name) end
+  local function FindUnit(name)
+    name = Short(name)
+    if not name then return nil end
+    if UnitName("player") == name then return "player" end
+    local prefix, count = "party", 4
+    if IsInRaid() then prefix, count = "raid", 40 end
+    for i = 1, count do
+      local u = prefix .. i
+      local n = UnitExists(u) and UnitName(u)
+      if n and not Hidden(n) and n == name then return u end
+    end
+  end
+  -- true: has a soulstone, false: surely doesn't, nil: can't tell
+  local function HasSoulstone(u)
+    if not (UnitExists(u) and UnitIsConnected(u) and UnitIsVisible(u)) then return nil end
+    if not (C_UnitAuras and C_UnitAuras.GetBuffDataByIndex) then return nil end
+    for i = 1, 40 do
+      local ok, a = pcall(C_UnitAuras.GetBuffDataByIndex, u, i)
+      if not ok then return nil end
+      if not a then return false end
+      local id = a.spellId
+      if Hidden(id) then return nil end
+      if SOULSTONE_USE[id] then return true end
+    end
+    return false
+  end
+  local function Check()
+    queued = false
+    if not (db and db.ssUntil and db.ssUntil > time() and unit) then return end
+    if time() - since < 5 then return end -- just cast: the buff may not have landed yet
+    if HasSoulstone(unit) == false then
+      db.ssUntil = nil
+      QueueReminders()
+      watch:UnregisterEvent("UNIT_AURA")
+      unit = nil
+    end
+  end
+  WatchSoulstone = function()
+    watch:UnregisterEvent("UNIT_AURA")
+    unit = nil
+    if not isLock then return end
+    if not (db and db.ssTracker and db.ssUntil and db.ssUntil > time()) then return end
+    unit = FindUnit(db.ssName)
+    since = db.ssUntil - SOULSTONE_TIME
+    if unit then watch:RegisterUnitEvent("UNIT_AURA", unit) end
+  end
+  watch:RegisterEvent("GROUP_ROSTER_UPDATE")
+  watch:RegisterEvent("PLAYER_ENTERING_WORLD")
+  watch:SetScript("OnEvent", Guard("soulstone watch", function(_, event)
+    if event == "UNIT_AURA" then
+      if not queued then -- a burst of buff changes is checked once
+        queued = true
+        C_Timer.After(0.5, function() Safe(Check) end)
+      end
+    else
+      WatchSoulstone()
+    end
+  end))
+end
 
 -- Blocked actions: the game blames an addon when it touches something protected.
 -- If that's us, save the details (WarlockForeverDB.blocked) so we can fix it.
@@ -1458,15 +1784,17 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
   if msg == "trim" then
     db.shardTrim = not db.shardTrim
     Say("Shard Trim " .. OnOff(db.shardTrim))
+    if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
   elseif msg == "quiet" then
     db.announce = not db.announce
     Say("Shard Trim chat message " .. OnOff(db.announce))
+    if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
   elseif msg == "" then
     OpenSettings()
   else
     Say("Shard Trim " .. OnOff(db.shardTrim))
     Say("/wlf: settings window. /wlf trim | quiet | help")
-    Say("Drain Soul: casting it from any action bar trims a full soul bag. Pick the WLF Drain Soul macro rank in /wlf.")
-    Say("Soulstone macro: /click WarlockForeverSoulstone (uses your soulstone, or creates one).")
+    Say("Drain Soul: casting any rank from an action bar trims a full soul bag.")
+    Say("Stone and Pet buttons: drag them onto your bar from /wlf.")
   end
 end)

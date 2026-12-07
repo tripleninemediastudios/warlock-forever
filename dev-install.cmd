@@ -5,4 +5,6 @@ if not exist "%DEST%" mkdir "%DEST%"
 copy /Y "%~dp0WarlockForever.toc" "%DEST%\" >nul
 copy /Y "%~dp0WarlockForever.lua" "%DEST%\" >nul
 copy /Y "%~dp0Bindings.xml" "%DEST%\" >nul
+if not exist "%DEST%\Media" mkdir "%DEST%\Media"
+copy /Y "%~dp0Media\*.tga" "%DEST%\Media\" >nul
 echo Installed to %DEST%. Type /reload in game.
