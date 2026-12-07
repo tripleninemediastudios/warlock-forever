@@ -516,7 +516,8 @@ end
 -- shown on an empty button last time, when there are enough left).
 local PET_EMPTY_POOL = { "Spell_Nature_RemoveDisease", "Ability_Creature_Poison_05",
   "INV_Misc_Bone_ElfSkull_01", "Spell_Shadow_SoulLeech_3", "INV_Misc_Bag_28_Halloween",
-  "Spell_Frost_SummonWaterElemental" }
+  "Spell_Frost_SummonWaterElemental", "INV_Misc_Bone_Skull_01", "INV_Misc_CandySkull",
+  "INV_Misc_Bone_HumanSkull_02" }
 local petEmpty = {}
 -- Icons for picks while that demon isn't out: the one remembered from when it was, else these.
 local CHOICE_ICONS = {
