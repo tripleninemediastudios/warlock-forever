@@ -510,12 +510,24 @@ end
 
 -- The icon for Pet button i: the ability it does for the demon you have out; with no
 -- demon out, the last icon seen for one of its choices (or the demon's summon icon).
--- An empty Pet button: its own shadowy icon (one per button), never a "?" and never another
--- demon's ability. Shown when the demon that's out has nothing on that button, or nothing is set.
-local PET_EMPTY_ICONS = { "Spell_Shadow_Possession", "Spell_Shadow_GatherShadows",
-  "Spell_Shadow_Twilight", "Spell_Shadow_ShadeTrueSight" }
+-- An empty Pet button (the demon that's out has nothing on it, or nothing is set at all) shows
+-- one of these, never a "?" and never another demon's ability. Each button gets a different
+-- one, picked at random when you log in and again each time the settings window opens.
+local PET_EMPTY_POOL = { "Spell_Nature_RemoveDisease", "Ability_Creature_Poison_05",
+  "INV_Misc_Bone_ElfSkull_01", "Spell_Shadow_SoulLeech_3", "INV_Misc_Bag_28_Halloween" }
+local petEmpty = {}
+local function RollPetEmpty()
+  local pool = {}
+  for k, v in ipairs(PET_EMPTY_POOL) do pool[k] = v end
+  for k = #pool, 2, -1 do -- shuffle, so no two buttons share one
+    local j = math.random(k)
+    pool[k], pool[j] = pool[j], pool[k]
+  end
+  for i = 1, PET_BUTTONS do petEmpty[i] = pool[i] or pool[1] end
+end
+RollPetEmpty()
 local function PetIcon(i)
-  local empty = PET_EMPTY_ICONS[i] or PET_EMPTY_ICONS[1]
+  local empty = petEmpty[i] or PET_EMPTY_POOL[1]
   if petButtons[i].texture then return petButtons[i].texture end -- the demon that's out: its ability
   if not db then return empty end
   local family = UnitExists("pet") and UnitCreatureFamily("pet")
@@ -1684,6 +1696,8 @@ local function BuildPanel()
   watch:SetScript("OnEvent", function() C_Timer.After(0.2, function() Safe(o.Fit) end) end)
   o:SetScript("OnShow", function()
     if o.ShowTab then Safe(o.ShowTab, "settings") end -- opens on Settings every time
+    Safe(RollPetEmpty) -- new random icons for empty Pet buttons
+    Safe(UpdateMacroIcons)
     Safe(o.Fit)
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
