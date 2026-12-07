@@ -3,14 +3,14 @@
 A small World of Warcraft addon with helpers for warlocks, made for WoW Forever and Classic.
 
 ## Features
-- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Other bags only if you turn on "Also delete shards in my other bags" (off by default, never the bank; only while the soul bag is full, and only when the game's shard count says some are outside it). Tip in settings: put Rank 1 Drain Soul from the spellbook on your bar..
+- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Other bags only if you turn on "Also delete shards in my other bags" (off by default, never the bank; only while the soul bag is full, and only when the game's shard count says some are outside it). Tip in settings: put Rank 1 Drain Soul from the spellbook on your bar.
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
 - **Healthstone, Spellstone, Firestone buttons:** use the one you have (Spellstone and Firestone are applied straight to your main-hand weapon in the same press), or create your best rank. Every stone button shows your Soul Shard count.
-- **Nightfall alert:** purple proc art at both sides of your character when Shadow Trance procs, optional sound.
-- **Soulstone tracker:** who has your soulstone and the time left.
+- **Nightfall alert:** purple proc art around your character when Shadow Trance procs (both sides, across the top, or both), optional sound.
+- **Soulstone tracker:** who has your soulstone and the time left (optional, off by default).
 - **Announce summons:** optional party or raid line when you press Ritual of Summoning (on by default, can be turned off).
 - **Pet 1-4:** in the settings window, each row is one Pet button (drag its icon onto your action bar) with a drop-down per demon (Voidwalker, Succubus, Felhunter, Imp) to pick its ability or pet command (Pet 1 starts as each demon's key ability: Sacrifice, Seduction, Spell Lock, Fire Shield; Pet 2 its second; Pet 3 and 4 empty). The button uses the ability for the demon you have out.
-- **Tracker:** a small stack of bars like Simple Session Tracker's timer bars, one per thing you turn on: Demon Armor, demon out, Soul Link, weapon stone, Soulstone (optional, off by default: who has it and time left), Healthstone, Soul Shards (count of your soul bag), Infernal Stones and Demonic Figurines (these two off by default). Purple with time left when up, yellow when ready to use, red when missing. Only what needs attention shows by default. Drag to move, lock in settings.
+- **Tracker:** a small stack of bars like Simple Session Tracker's timer bars, one per thing you turn on: Demon Armor, demon out, Soul Link, weapon stone, Soulstone (optional, off by default: who has it and time left), Healthstone, Soul Shards (red below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Purple with time left when up, yellow when ready to use, red when missing. Only what needs attention shows by default. Drag to move, lock in settings.
 
 ## Drag to your bar
 The settings window (`/wlf`) has icons for every button: the stones and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro with a blank name (so no text shows on the button), found again by its hidden last line `#wlf <key>`. Icons follow what the button will do.
