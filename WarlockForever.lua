@@ -512,21 +512,12 @@ end
 -- demon out, the last icon seen for one of its choices (or the demon's summon icon).
 -- An empty Pet button (the demon that's out has nothing on it, or nothing is set at all) shows
 -- one of these, never a "?" and never another demon's ability. Each button gets a different
--- one, picked at random when you log in and again each time the settings window opens.
+-- one, picked at random when you log in and again each time the settings window opens (never one
+-- shown on an empty button last time, when there are enough left).
 local PET_EMPTY_POOL = { "Spell_Nature_RemoveDisease", "Ability_Creature_Poison_05",
   "INV_Misc_Bone_ElfSkull_01", "Spell_Shadow_SoulLeech_3", "INV_Misc_Bag_28_Halloween",
   "Spell_Frost_SummonWaterElemental" }
 local petEmpty = {}
-local function RollPetEmpty()
-  local pool = {}
-  for k, v in ipairs(PET_EMPTY_POOL) do pool[k] = v end
-  for k = #pool, 2, -1 do -- shuffle, so no two buttons share one
-    local j = math.random(k)
-    pool[k], pool[j] = pool[j], pool[k]
-  end
-  for i = 1, PET_BUTTONS do petEmpty[i] = pool[i] or pool[1] end
-end
-RollPetEmpty()
 -- Icons for picks while that demon isn't out: the one remembered from when it was, else these.
 local CHOICE_ICONS = {
   ["Torment"] = "Spell_Shadow_GatherShadows", ["Suffering"] = "Spell_Shadow_BlackPlague",
@@ -555,22 +546,61 @@ local function SacrificedDemon()
     if ok and aura and not Hidden(aura) then return family end
   end
 end
-local function PetIcon(i)
-  local empty = petEmpty[i] or PET_EMPTY_POOL[1]
+-- The icon of what this button does right now, or nil when it is empty.
+local function PetPickIcon(i)
   if petButtons[i].texture then return petButtons[i].texture end -- the demon that's out: its ability
-  if not db then return empty end
+  if not db then return nil end
   local family = UnitExists("pet") and UnitCreatureFamily("pet")
-  if family and not Hidden(family) and PET_ABILITIES[family] then return empty end -- out, nothing set
+  if family and not Hidden(family) and PET_ABILITIES[family] then return nil end -- out, nothing set
   -- No demon out. Sacrificed one (Demonic Sacrifice buff up): that demon's pick, or empty.
   local sac = SacrificedDemon()
-  if sac then return ChoiceIcon(PetLayout(sac)[i]) or empty end
+  if sac then return ChoiceIcon(PetLayout(sac)[i]) end
   -- Otherwise the first pick from left to right (Voidwalker, Succubus, Felhunter, Imp).
   for _, f in ipairs(PET_FAMILIES) do
     local icon = ChoiceIcon(PetLayout(f)[i])
     if icon then return icon end
   end
-  return empty
 end
+local function PetIcon(i)
+  return PetPickIcon(i) or petEmpty[i] or PET_EMPTY_POOL[1]
+end
+
+-- New random icons for the empty buttons: never one shown on an empty button the last time
+-- (remembered across reloads), unless there aren't enough left; then the ones shown longest
+-- ago come back first. Every button gets a different one.
+local function Shuffle(t)
+  for k = #t, 2, -1 do
+    local j = math.random(k)
+    t[k], t[j] = t[j], t[k]
+  end
+  return t
+end
+local function RollPetEmpty()
+  local last = {}
+  for _, icon in ipairs(db and db.petEmptyLast or {}) do last[icon] = true end
+  local fresh, stale = {}, {}
+  for _, icon in ipairs(PET_EMPTY_POOL) do
+    if last[icon] then stale[#stale + 1] = icon else fresh[#fresh + 1] = icon end
+  end
+  Shuffle(fresh); Shuffle(stale)
+  for _, icon in ipairs(stale) do fresh[#fresh + 1] = icon end -- fresh first, then the old ones
+  local n, shown = 0, {}
+  for i = 1, PET_BUTTONS do -- empty buttons get the freshest icons
+    if not PetPickIcon(i) then
+      n = n + 1
+      petEmpty[i] = fresh[n] or fresh[1]
+      shown[#shown + 1] = petEmpty[i]
+    end
+  end
+  for i = 1, PET_BUTTONS do -- the rest too, in case one becomes empty later
+    if PetPickIcon(i) then
+      n = n + 1
+      petEmpty[i] = fresh[n] or fresh[((n - 1) % #fresh) + 1]
+    end
+  end
+  if db then db.petEmptyLast = shown end
+end
+RollPetEmpty()
 
 ---------------------------------------------------------------------------
 -- 4. Tracker window: a small stack of bars, like Simple Session Tracker's timer bars.
