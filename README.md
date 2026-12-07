@@ -4,8 +4,7 @@ A small World of Warcraft addon with helpers for warlocks, made for WoW Forever 
 
 ## Features
 - **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Never touches any other bag or the bank. Tip in settings: put Rank 1 Drain Soul from the spellbook on your bar.
-- **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
-- **Healthstone, Spellstone, Firestone buttons:** use the one you have (Spellstone and Firestone are applied straight to your main-hand weapon in the same press), or create your best rank. With a stone the button shows the stone (bright when ready, its cooldown and tooltip); without one, the Create spell with your Soul Shard count.
+- **Spellstone and Firestone buttons:** use the one you have (applied straight to your main-hand weapon in the same press), or create your best rank. With a stone the button shows the stone (bright when ready, its cooldown and tooltip); without one, the Create spell with your Soul Shard count.
 - **Nightfall alert:** purple proc art around your character when Shadow Trance procs (both sides, across the top, or both), optional sound.
 - **Soulstone tracker:** who has your soulstone and the time left (optional, off by default).
 - **Announce summons:** optional party or raid line when you press Ritual of Summoning (on by default, can be turned off).
@@ -15,7 +14,7 @@ A small World of Warcraft addon with helpers for warlocks, made for WoW Forever 
 On any other class the addon does nothing, and the settings window says so.
 
 ## Drag to your bar
-The settings window (`/wlf`) has icons for every button: the stones and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro with a blank name (so no text shows on the button), found again by its hidden last line `#wlf <key>`. Icons follow what the button will do.
+The settings window (`/wlf`) has icons for every button: Spellstone, Firestone and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro with a blank name (so no text shows on the button), found again by its hidden last line `#wlf <key>`. Icons follow what the button will do.
 
 Shard Trim needs no button: it hooks the game's action bar press, so any Drain Soul you cast from a bar (any rank, the spell or your own macro) trims in that same key press. The shard is deleted when you start the cast, so a cast that doesn't kill still costs one shard.
 
