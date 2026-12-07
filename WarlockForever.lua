@@ -27,7 +27,7 @@ local function Known(id)
   if IsPlayerSpell then return IsPlayerSpell(id) end
   return IsSpellKnown(id)
 end
-local defaults = { shardTrim = true, announce = true, healthstone = true, spellstone = true,
+local defaults = { shardTrim = true, announce = false, healthstone = true, spellstone = true,
   firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
   ssTracker = true, summonAnnounce = false,
   shardOtherBags = false }
@@ -668,20 +668,20 @@ local REMINDERS = {
       local cap = math.max(SoulBagSlots(), n, 1)
       return n < (db.shardMin or 5) and "bad" or "ok", n / cap, n .. " / " .. cap
     end },
-  { key = "rInfernal", label = "Infernal Stones", icon = function() return GetItemIcon(5565) end,
+  { key = "rInfernal", label = "Infernal Stones", off = true, icon = function() return GetItemIcon(5565) end,
     eval = function()
       if not Known(1122) then return end
       local n = GetItemCount(5565)
       return n > 0 and "ok" or "bad", 1, tostring(n)
     end },
-  { key = "rFigurine", label = "Demonic Figurines", icon = function() return GetItemIcon(16583) end,
+  { key = "rFigurine", label = "Demonic Figurines", off = true, icon = function() return GetItemIcon(16583) end,
     eval = function()
       if not Known(18540) then return end
       local n = GetItemCount(16583)
       return n > 0 and "ok" or "bad", 1, tostring(n)
     end },
 }
-for _, r in ipairs(REMINDERS) do defaults[r.key] = true end
+for _, r in ipairs(REMINDERS) do defaults[r.key] = not r.off end -- off = not on by default
 defaults.reminders = true
 defaults.remindLocked = false -- unlocked at first so you can drag it where you want
 defaults.trackAttention = true -- on: bars only pop up when something is missing or ready
