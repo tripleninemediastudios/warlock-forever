@@ -522,6 +522,8 @@ local function PlayerBuffs()
     if Hidden(exp) then exp = nil end
     list[name] = { dur = dur, exp = exp }
   end
+  -- no buffs at all while in combat is far more likely hidden than real: treat as "can't tell"
+  if next(list) == nil and (InCombatLockdown() or UnitAffectingCombat("player")) then return nil end
   return list
 end
 
@@ -569,21 +571,24 @@ local REMINDERS = {
   { key = "rArmor", label = "Demon Armor",
     icon = function() return GetSpellTexture(Known(706) and 706 or 687) end,
     eval = function(b)
-      if not b or not (Known(687) or Known(706)) then return end
+      if not (Known(687) or Known(706)) then return end
+      if not b then return "?" end -- buffs hidden (in combat): keep what it showed
       local a = HasAny(b, 706, 687)
       if a then return Timed(a) end
       return "bad", 1, "Missing"
     end },
   { key = "rPet", label = "Demon", icon = function() return GetSpellTexture(688) end,
     eval = function(b)
-      if not b or not Known(688) then return end
+      if not Known(688) then return end
+      if not b then return "?" end
       if UnitExists("pet") and not UnitIsDead("pet") then return "ok", 1, UnitCreatureFamily("pet") or "Out" end
       if IsMounted() or HasAny(b, 18789, 18790, 18791, 18792) then return end -- no pet on purpose
       return "bad", 1, "None out"
     end },
   { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
     eval = function(b)
-      if not b or not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
+      if not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
+      if not b then return "?" end
       if HasAny(b, 19028) then return "ok", 1, "On" end
       return "bad", 1, "Missing"
     end },
@@ -592,7 +597,7 @@ local REMINDERS = {
     eval = function()
       if not GetInventoryItemID("player", 16) then return end
       local ok, has, ms = pcall(GetWeaponEnchantInfo)
-      if not ok or Hidden(has) then return end
+      if not ok or Hidden(has) then return "?" end -- hidden: keep what it showed
       if has then
         local left = (not Hidden(ms) and ms or 0) / 1000
         weaponMax = math.max(weaponMax, left)
@@ -724,6 +729,14 @@ local function UpdateReminders()
     for _, r in ipairs(REMINDERS) do
       if db[r.key] then
         local ok, status, fill, right, label = pcall(r.eval, buffs)
+        -- "?": the game hides what this bar needs right now (it does in combat on WoW Forever).
+        -- Keep showing what it last knew instead of the bar vanishing and coming back.
+        if ok and status == "?" then
+          local last = r.last
+          if last then status, fill, right, label = last[1], last[2], last[3], last[4] else status = nil end
+        elseif ok then
+          r.last = status and { status, fill, right, label } or false
+        end
         if ok and status and (status ~= "ok" or not db.trackAttention or preview) then
           shown = shown + 1
           local f = TrackRow(shown)
