@@ -376,12 +376,41 @@ do
   nightfall:SetScript("OnHide", function() fade:Stop() pulse:Stop() end)
 end
 
+-- This client hides auras from addons in combat, so the buff check alone misses every
+-- proc in a fight. In combat the alert also goes by: Shadow Bolt turning instant, and the
+-- game's own proc signals (overlay / Shadow Bolt glow). A Shadow Bolt cast without a cast
+-- bar (the instant one) or 10 seconds (the buff's length) ends it.
+local SHADOW_BOLT = { [686] = true, [695] = true, [705] = true, [1088] = true, [1106] = true,
+  [7641] = true, [11659] = true, [11660] = true, [11661] = true, [25307] = true }
+local TRANCE_TIME = 10
+local trance = { seen = false } -- what the in-combat signals say
+
+local function InFight()
+  if InCombatLockdown() then return true end
+  local c = UnitAffectingCombat("player")
+  return Hidden(c) or c == true
+end
+
+-- true when Shadow Bolt is instant right now, nil when the game won't say.
+local function ShadowBoltInstant()
+  if not (C_Spell and C_Spell.GetSpellInfo) then return nil end
+  local ok, info = pcall(C_Spell.GetSpellInfo, 686)
+  if not ok or type(info) ~= "table" then return nil end
+  local t = info.castTime
+  if Hidden(t) or type(t) ~= "number" then return nil end
+  return t == 0
+end
+
 local function HasShadowTrance()
   if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
     local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, SHADOW_TRANCE)
-    if ok then return aura ~= nil end
+    if ok and not Hidden(aura) then
+      if aura ~= nil then return true end
+      if not InFight() then trance.seen = false return false end -- out of combat the buff check is the truth
+    end
   end
-  return false
+  if ShadowBoltInstant() then return true end
+  return trance.seen
 end
 
 -- Which art shows: "sides" (left and right), "top" (one band across the top) or "both".
@@ -407,6 +436,49 @@ local function UpdateNightfall()
   elseif not up and nightfall:IsShown() then
     nightfall:Hide()
   end
+end
+
+-- The in-combat signals. Cheap: only your own casts and the game's rare proc events.
+do
+  local function SetTrance(on)
+    trance.seen = on
+    if trance.timer then trance.timer:Cancel() trance.timer = nil end
+    if on then
+      trance.timer = C_Timer.NewTimer(TRANCE_TIME, function()
+        trance.timer, trance.seen = nil, false
+        Safe(UpdateNightfall)
+      end)
+    end
+    Safe(UpdateNightfall)
+  end
+  local hardCast -- castGUID of a Shadow Bolt with a cast bar: that one doesn't use up the proc
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_SHOW")
+  f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_HIDE")
+  f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
+  f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
+  f:RegisterEvent("SPELL_UPDATE_USABLE")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  f:SetScript("OnEvent", Guard("nightfall", function(_, event, a1, a2, a3)
+    if not isLock or not db or not db.nightfall then return end
+    if event == "SPELL_UPDATE_USABLE" then
+      if InFight() then Safe(UpdateNightfall) end -- Shadow Bolt may have turned instant
+    elseif event == "UNIT_SPELLCAST_START" then
+      if not Hidden(a3) and SHADOW_BOLT[a3] and not Hidden(a2) then hardCast = a2 end
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+      if Hidden(a3) or not SHADOW_BOLT[a3] then return end
+      local instant = Hidden(a2) or a2 ~= hardCast
+      hardCast = nil
+      if instant and trance.seen then SetTrance(false) end
+    else
+      local id = a1
+      if Hidden(id) then return end
+      local mine = id == SHADOW_TRANCE or (event:find("GLOW") and SHADOW_BOLT[id])
+      if not mine then return end
+      SetTrance(event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
+    end
+  end))
 end
 
 ---------------------------------------------------------------------------

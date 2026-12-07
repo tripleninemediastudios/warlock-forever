@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Nightfall alert now shows in combat too. The game hides buffs from addons during a fight, so in combat the alert also watches for Shadow Bolt turning instant and the game's own proc signals; casting the instant Shadow Bolt (or 10 seconds) ends it.
+
 ## 1.0.0
 
 First release.
