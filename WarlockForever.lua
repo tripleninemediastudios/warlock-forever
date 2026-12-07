@@ -517,7 +517,11 @@ end
 local PET_EMPTY_POOL = { "Spell_Nature_RemoveDisease", "Ability_Creature_Poison_05",
   "INV_Misc_Bone_ElfSkull_01", "Spell_Shadow_SoulLeech_3", "INV_Misc_Bag_28_Halloween",
   "Spell_Frost_SummonWaterElemental", "INV_Misc_Bone_Skull_01", "INV_Misc_CandySkull",
-  "INV_Misc_Bone_HumanSkull_02", "Achievement_Halloween_Ghost_01", "Spell_Holy_TurnUndead" }
+  "INV_Misc_Bone_HumanSkull_02", "Achievement_Halloween_Ghost_01", "Spell_Holy_TurnUndead",
+  "inv_inscription_tarotundeath", "spell_deathknight_unholypresence", "achievement_boss_ladydeathwhisper",
+  "spell_deathknight_strangulate", "spell_shadow_deathsembrace", "spell_shadow_devouringplague",
+  "spell_shadow_demonicempathy", "spell_shadow_skull", "spell_fire_totemofwrath", "spell_fire_lavaspawn",
+  "inv_misc_firedancer_01", "spell_frost_frostarmor", "ability_warlock_demonicempowerment" }
 local petEmpty = {}
 -- Icons for picks while that demon isn't out: the one remembered from when it was, else these.
 local CHOICE_ICONS = {
