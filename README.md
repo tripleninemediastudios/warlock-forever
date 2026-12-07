@@ -11,7 +11,7 @@ A small World of Warcraft addon with helpers for warlocks, made for WoW Forever 
 - **Soulstone tracker:** who has your soulstone and the time left.
 - **Announce summons:** optional party or raid line when you press Ritual of Summoning (off by default).
 - **Pet 1-4:** in the settings window, each row is one Pet button (drag its icon onto your action bar) with a drop-down per demon (Imp, Voidwalker, Succubus, Felhunter) to pick its ability or pet command. The button uses the ability for the demon you have out.
-- **Tracker:** a small stack of bars like Simple Session Tracker's timer bars, one per thing you turn on: Demon Armor, demon out, Soul Link, weapon oil or stone, Soulstone (who has it and time left), Healthstone, Soul Shards (count of your soul bag), Infernal Stones, Demonic Figurines. Purple with time left when up, yellow when ready to use, red when missing. Only what needs attention shows by default. Drag to move, lock in settings.
+- **Tracker:** a small stack of bars like Simple Session Tracker's timer bars, one per thing you turn on: Demon Armor, demon out, Soul Link, weapon stone, Soulstone (who has it and time left), Healthstone, Soul Shards (count of your soul bag), Infernal Stones, Demonic Figurines. Purple with time left when up, yellow when ready to use, red when missing. Only what needs attention shows by default. Drag to move, lock in settings.
 
 ## Drag to your bar
 The settings window (`/wlf`) has icons for every button: Drain Soul, Shard Trim, the stones, the summons and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro with a blank name (so no text shows on the button), found again by its hidden last line `#wlf <key>`. Icons follow what the button will do.
