@@ -5,7 +5,7 @@ A small World of Warcraft addon with helpers for warlocks, made for WoW Forever 
 ## Features
 - **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Other bags only if you turn on "Also delete shards in my other bags" (off by default, never the bank; only while the soul bag is full, and only when the game's shard count says some are outside it). Tip in settings: put Rank 1 Drain Soul from the spellbook on your bar..
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
-- **Healthstone, Spellstone, Firestone buttons:** use the one you have (Spellstone and Firestone are applied straight to your main-hand weapon in the same press), or create your best rank.
+- **Healthstone, Spellstone, Firestone buttons:** use the one you have (Spellstone and Firestone are applied straight to your main-hand weapon in the same press), or create your best rank. Every stone button shows your Soul Shard count.
 - **Nightfall alert:** purple proc art at both sides of your character when Shadow Trance procs, optional sound.
 - **Soulstone tracker:** who has your soulstone and the time left.
 - **Announce summons:** optional party or raid line when you press Ritual of Summoning (on by default, can be turned off).
@@ -26,13 +26,14 @@ Shard Trim needs no button: it hooks the game's action bar press, so any Drain S
 ## Release checklist (CurseForge)
 - [x] Final name: Warlock Forever (Jack, 6 Dec)
 - [ ] Tested in game by Jack; no saved errors (`ADDON=WarlockForever bash ../check-sst-errors.sh`)
-- [ ] Pet button defaults decided
+- [x] Pet button defaults decided (Jack, 6 Dec)
 - [x] No test or demo slash commands left (checked 6 Dec)
 - [ ] CurseForge project created (Jack); its ID in the toc as `## X-Curse-Project-ID:`; `CF_API_KEY` secret added to this repo
 - [x] Logo (art/logo.png, made by art/make_logo.py)
 - [ ] Screenshots for the project page (Jack, in game)
 - [ ] Repo public, if the CurseForge page links to the source (Jack decides)
-- [ ] Changelog heading set to 1.0.0; PR dev -> main; tag v1.0.0
+- [x] Changelog heading set to 1.0.0 (6 Dec)
+- [ ] PR dev -> main merged (Jack says go); tag v1.0.0
 
 ## Dev
 `dev-install.cmd` copies the addon into the game's AddOns folder; then `/reload`. A `.toc` change needs a full restart.
