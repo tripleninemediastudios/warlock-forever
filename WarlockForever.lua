@@ -1551,7 +1551,7 @@ local function BuildPanel()
   x, y = 560, -36
   Section("Tracker bars")
   for _, r in ipairs(REMINDERS) do
-    Box(r.label, r.key, nil, nil, RemindRefresh)
+    local cb = Box(r.label, r.key, nil, nil, RemindRefresh)
     if r.key == "rSoulstone" then
       Box("Who has it, and time left", "ssTracker", "After you soulstone someone, the bar shows their name and the "
         .. "30 minutes counting down. It ends early when they use it or lose it, if they're in your group and nearby.", 18, function()
@@ -1569,8 +1569,15 @@ local function BuildPanel()
       e:SetNumeric(true)
       e:SetMaxLetters(2)
       local function Save(self)
-        db.shardMin = tonumber(self:GetText()) or db.shardMin or 5
-        self:SetText(tostring(db.shardMin))
+        local n = tonumber(self:GetText())
+        if n == 0 then
+          -- 0 means "never warn": turn the Soul Shards bar off, keep the last real number
+          db[r.key] = false
+          cb:SetChecked(false)
+        elseif n then
+          db.shardMin = n
+        end
+        self:SetText(tostring(db.shardMin or 5))
         Safe(RemindRefresh)
       end
       e:SetScript("OnEnterPressed", function(self) Save(self) self:ClearFocus() end)
