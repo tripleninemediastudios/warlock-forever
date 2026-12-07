@@ -279,18 +279,13 @@ local function UpdateStoneButton(s)
   b:SetAttribute("spell", nil)
   b:SetAttribute("type", nil)
   b:SetAttribute("macrotext", nil)
-  s.icon = nil
+  s.icon, s.have = nil, false
   for _, r in ipairs(s.ranks) do
     for k = 2, #r do
       if GetItemCount(r[k]) > 0 then
-        if s.apply then
-          -- use the stone, then "click" the main-hand slot: applied in one press, like a sharpening stone
-          b:SetAttribute("type", "macro")
-          b:SetAttribute("macrotext", "/use item:" .. r[k] .. "\n/use 16")
-        else
-          b:SetAttribute("type", "item")
-          b:SetAttribute("item", "item:" .. r[k])
-        end
+        b:SetAttribute("type", "item")
+        b:SetAttribute("item", "item:" .. r[k])
+        s.have = true -- Spellstone / Firestone: the bar macro then puts it on your weapon (/use 16)
         s.icon = GetItemIcon(r[k])
         return
       end
@@ -934,7 +929,14 @@ local ACTIONS = {
 local STONE_ACTIONS = {}
 for _, s in ipairs(STONE_BUTTONS) do
   local fallback = s.ranks[#s.ranks][2]
-  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label, body = ClickBody(s.name),
+  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label,
+    -- Spellstone / Firestone you have: use it, then /use 16 targets your equipped weapon (main
+    -- hand), so it's applied in the same press. Only added while you have one, so it never
+    -- fires a weapon's own on-use effect.
+    body = function()
+      if s.apply and s.have then return ClickBody(s.name) .. "\n/use 16" end
+      return ClickBody(s.name)
+    end,
     icon = function() return s.icon or GetItemIcon(fallback) end }
   ACTIONS[#ACTIONS + 1] = a
   STONE_ACTIONS[#STONE_ACTIONS + 1] = a
