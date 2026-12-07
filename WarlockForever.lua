@@ -580,13 +580,29 @@ local function Shuffle(t)
   end
   return t
 end
+-- An icon this game client doesn't have would show as "?": those are skipped. The game
+-- tells us by giving no file for the icon's path. Checked once per icon, then remembered.
+local iconOK = {}
+local function IconExists(name)
+  if iconOK[name] == nil then
+    if GetFileIDFromPath then
+      local ok, id = pcall(GetFileIDFromPath, "Interface\\Icons\\" .. name)
+      iconOK[name] = (ok and id and id ~= 0) and true or false
+    else
+      iconOK[name] = true -- can't check in this client: trust the list
+    end
+  end
+  return iconOK[name]
+end
 local function RollPetEmpty()
   local last = {}
   for _, icon in ipairs(db and db.petEmptyLast or {}) do last[icon] = true end
   local fresh, stale = {}, {}
   for _, icon in ipairs(PET_EMPTY_POOL) do
-    if last[icon] then stale[#stale + 1] = icon else fresh[#fresh + 1] = icon end
+    if not IconExists(icon) then -- missing in this client: skip it, the next one is used
+    elseif last[icon] then stale[#stale + 1] = icon else fresh[#fresh + 1] = icon end
   end
+  if #fresh + #stale == 0 then fresh[1] = "Spell_Shadow_SoulLeech_3" end -- never happens, but never a "?"
   Shuffle(fresh); Shuffle(stale)
   for _, icon in ipairs(stale) do fresh[#fresh + 1] = icon end -- fresh first, then the old ones
   local n, shown = 0, {}
