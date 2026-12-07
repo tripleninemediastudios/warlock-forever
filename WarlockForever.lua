@@ -1807,13 +1807,18 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff0000off|r" end
 -- screenshot, /wlf shot off puts your settings back.
 -- your bar button holding one of our macros (by its #wlf tag): its tooltip, as if hovered
 local BAR_NAMES = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton", "MultiBarLeftButton" }
+local function BarButtons() -- the default bars, then Bartender4's
+  local list = {}
+  for _, bar in ipairs(BAR_NAMES) do for i = 1, 12 do list[#list + 1] = _G[bar .. i] end end
+  for i = 1, 180 do list[#list + 1] = _G["BT4Button" .. i] end
+  return list
+end
 local function HoverBarButton(tags)
+  local buttons = BarButtons()
   for _, tag in ipairs(tags) do
-    for _, bar in ipairs(BAR_NAMES) do
-      for i = 1, 12 do
-        local b = _G[bar .. i]
-        local slot = b and b:IsVisible() and b.action
-        if slot and slot ~= 0 then
+    for _, b in ipairs(buttons) do
+        local slot = b:IsVisible() and (b.action or (b._state_type == "action" and b._state_action))
+        if type(slot) == "number" and slot ~= 0 then
           local kind, id = GetActionInfo(slot)
           local body = kind == "macro" and id and select(3, GetMacroInfo(id))
           if body and body:match("#wlf " .. tag .. "%s*$") then
@@ -1822,7 +1827,6 @@ local function HoverBarButton(tags)
             return true
           end
         end
-      end
     end
   end
   return false
