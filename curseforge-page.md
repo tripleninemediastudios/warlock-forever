@@ -1,7 +1,7 @@
 # CurseForge listing: Warlock Forever
 
 **Name:** Warlock Forever
-**Summary (one line):** Warlock helpers for WoW Forever: Soul Shards that never overflow, one-button stones and summons, pet buttons that follow your demon, a Nightfall alert and a clean buff tracker.
+**Summary (one line):** Warlock helpers for WoW Forever: Soul Shards that never overflow, one-button stones, pet buttons that follow your demon, a Nightfall alert and a clean buff tracker.
 **Category:** Class: Warlock (secondary: Buffs & Debuffs)
 **Game versions:** Classic / WoW Forever (Interface 16001)
 **License:** MIT
@@ -23,7 +23,6 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 | Button | What it does |
 |---|---|
 | **Soulstone / Healthstone / Spellstone / Firestone** | Uses the one you have (Spellstone and Firestone get equipped first), or creates your best rank when you have none |
-| **Summon Imp / Voidwalker / Succubus / Felhunter** | Casts Fel Domination first when you know it (optional, off by default). Once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional, off by default) |
 | **Pet 1-4** | Pick an ability or pet command per demon for each button. The button does the right one for the demon you have out |
 
 ### Tracker
@@ -65,4 +64,4 @@ Every action happens from your own key press, one action per press, as Blizzard'
 
 ### Language
 
-Spell names come from your game, so the summon and stone buttons work in any client language. The Pet buttons currently need an English game client.
+Spell names come from your game, so the stone buttons work in any client language. The Pet buttons currently need an English game client.

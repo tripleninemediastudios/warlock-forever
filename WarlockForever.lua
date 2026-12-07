@@ -28,7 +28,7 @@ local function Known(id)
   return IsSpellKnown(id)
 end
 local defaults = { shardTrim = true, announce = false,
-  nightfall = true, nightfallSound = true, shardMin = 5, felDom = false, summonSoulLink = false,
+  nightfall = true, nightfallSound = true, shardMin = 5,
   ssTracker = false, summonAnnounce = true,
   shardOtherBags = false }
 local db
@@ -818,39 +818,6 @@ for _, s in ipairs(STONE_BUTTONS) do
   ACTIONS[#ACTIONS + 1] = a
   STONE_ACTIONS[#STONE_ACTIONS + 1] = a
 end
--- Summon buttons: Fel Domination first when you know it (and it's turned on), then the summon,
--- in one press. The game allows both because Fel Domination is instant and off the global cooldown.
-local FEL_DOMINATION = 18708
--- Soul Link on the summon button (optional): once this demon is out and Soul Link is
--- missing, the same button casts Soul Link on your next press. Never casts on its own
--- (one action per key press); the button is switched out of combat.
-local SOUL_LINK = 19028
-local function WantsSoulLink(family)
-  if not (db and db.summonSoulLink and Known(SOUL_LINK)) then return false end
-  if not UnitExists("pet") or UnitIsDead("pet") or UnitCreatureFamily("pet") ~= family then return false end
-  local buffs = PlayerBuffs()
-  return buffs ~= nil and not HasAny(buffs, SOUL_LINK)
-end
-local SUMMON_ACTIONS = {}
-for _, d in ipairs({ { "Imp", 688 }, { "Voidwalker", 697 }, { "Succubus", 712 }, { "Felhunter", 691 } }) do
-  local a = { key = "summon" .. d[1], label = d[1], macro = "WLF Summon " .. d[1],
-    body = function()
-      local spell = LocalName(d[2], "Summon " .. d[1])
-      if WantsSoulLink(d[1]) then -- [pet:X] guard: if the demon changed since, it summons instead
-        local c = "[pet:" .. d[1] .. "] " .. LocalName(SOUL_LINK, "Soul Link") .. "; " .. spell
-        return "#showtooltip " .. c .. "\n/cast " .. c
-      end
-      local fd = db and db.felDom and Known(FEL_DOMINATION)
-        and ("/cast " .. LocalName(FEL_DOMINATION, "Fel Domination") .. "\n") or ""
-      return "#showtooltip " .. spell .. "\n" .. fd .. "/cast " .. spell
-    end,
-    icon = function()
-      return GetSpellTexture(WantsSoulLink(d[1]) and SOUL_LINK or d[2]) or "INV_Misc_QuestionMark"
-    end,
-    panelIcon = function() return GetSpellTexture(d[2]) end }
-  ACTIONS[#ACTIONS + 1] = a
-  SUMMON_ACTIONS[#SUMMON_ACTIONS + 1] = a
-end
 -- Pet macros are plain /cast lines with [pet:Imp]-style conditions, so the game itself
 -- swaps the button's icon (#showtooltip) and ability the moment you change demons,
 -- in combat too. Pet commands use their own slash commands with the same condition.
@@ -1024,7 +991,7 @@ local TIPS = {
       { "Voidwalker.", "Your leveling tank. Sacrifice (once learned) trades it for a big damage shield in an emergency." },
       { "Succubus.", "Seduction holds a humanoid out of the fight, in dungeons and PvP." },
       { "Felhunter.", "Spell Lock interrupts casters and Devour Magic removes magic. The usual PvP pick." },
-      { "Fel Domination.", "This Demonology talent makes your next summon much faster. The summon buttons cast it first." },
+      { "Fel Domination.", "This Demonology talent makes your next summon much faster. Handy when your demon dies mid-fight." },
     } },
   { cat = "How to play", title = "Dungeons & groups", icon = ItemIcon(5232),
     intro = "Small jobs that make the whole run smoother.",
@@ -1447,14 +1414,6 @@ local function BuildPanel()
   DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
   Gap()
 
-  Section("Summon demons")
-  Hint("One button per demon.")
-  DragRow(SUMMON_ACTIONS)
-  Box("Fel Domination first", "felDom", "When you know Fel Domination, each summon button casts it first "
-    .. "(instant, off the global cooldown), so the demon comes in fast.", nil, function() Safe(UpdateMacroIcons) end)
-  Box("Then Soul Link", "summonSoulLink", "Once the demon is out and Soul Link is missing, the same summon button "
-    .. "casts Soul Link on your next press (its icon turns into Soul Link). Addons can't cast it for you on their own.", nil,
-    function() Safe(UpdateMacroIcons) end)
   local col1Y = y
 
   ---------------------------------------------------------------- Column 2: alerts
@@ -1748,7 +1707,7 @@ local function QueueReminders()
   end)
 end
 
--- Macro refresh after aura changes (Soul Link on the summon buttons), batched the same way.
+-- Macro refresh (icons and bodies of the stone and pet buttons), batched the same way.
 local macrosQueued = false
 local function QueueMacros()
   if macrosQueued then return end
@@ -1792,7 +1751,6 @@ events:SetScript("OnEvent", function(self, event, arg1)
     RefreshAll()
   elseif event == "UNIT_AURA" then
     if arg1 == "player" then Safe(UpdateNightfall) end -- right away: a proc should show at once
-    if db.summonSoulLink then QueueMacros() end -- Soul Link on or off: switch the summon buttons
     QueueReminders()
   elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()

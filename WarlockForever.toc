@@ -1,6 +1,6 @@
 ## Interface: 16001, 11509, 11508
 ## Title: Warlock Forever
-## Notes: Warlock helpers: Soul Shards that never overflow, one-button stones and summons, pet buttons that follow your demon, Nightfall alert and a clean buff tracker.
+## Notes: Warlock helpers: Soul Shards that never overflow, one-button stones, pet buttons that follow your demon, Nightfall alert and a clean buff tracker.
 ## Version: @project-version@
 ## IconTexture: Interface\Icons\INV_Misc_Gem_Amethyst_02
 ## SavedVariables: WarlockForeverDB
