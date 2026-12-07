@@ -1699,22 +1699,27 @@ local function BuildPanel()
       e:SetAutoFocus(false)
       e:SetNumeric(true)
       e:SetMaxLetters(2)
+      -- the box shows the number while the Soul Shards bar is on, and is empty while it's off
+      local function Show() e:SetText(db[r.key] and tostring(db.shardMin or 5) or "") end
       local function Save(self)
         local n = tonumber(self:GetText())
         if n == 0 then
-          -- 0 means "never warn": turn the Soul Shards bar off, keep the last real number
+          -- 0 means "never warn": the Soul Shards bar goes off, the box empties (last number kept)
           db[r.key] = false
           cb:SetChecked(false)
         elseif n then
-          db.shardMin = n
+          db.shardMin = n -- a number turns the bar back on
+          db[r.key] = true
+          cb:SetChecked(true)
         end
-        self:SetText(tostring(db.shardMin or 5))
+        Show()
         Safe(RemindRefresh)
       end
       e:SetScript("OnEnterPressed", function(self) Save(self) self:ClearFocus() end)
       e:SetScript("OnEditFocusLost", Save)
       e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-      refreshers[#refreshers + 1] = function() e:SetText(tostring(db.shardMin or 5)) end
+      cb:HookScript("OnClick", Show) -- ticking the box brings the number back, unticking empties it
+      refreshers[#refreshers + 1] = Show
       y = y - 22
     end
   end
