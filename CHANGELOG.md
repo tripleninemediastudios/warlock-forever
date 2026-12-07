@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tracker: the Soulstone bar only says "Make one" or "Not used" when a soulstone could be used now: its 30-minute cooldown is over and you don't have Soulstone Resurrection on yourself.
+
 ## 1.0.0
 
 First release.

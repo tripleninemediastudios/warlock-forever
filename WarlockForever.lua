@@ -352,7 +352,17 @@ local SOULSTONE_USE = { [20707] = true, [20762] = true, [20763] = true, [20764] 
 local SOULSTONE_TIME = 30 * 60
 local WatchSoulstone -- set further down: follows the person who has your soulstone
 local function StartSoulstoneTrack(name)
-  if db then db.ssName, db.ssUntil = name, time() + SOULSTONE_TIME end
+  if db then db.ssName, db.ssUntil, db.ssUsedAt = name, time() + SOULSTONE_TIME, time() end
+end
+-- A soulstone can be used again 30 minutes after the last one (the game's own item cooldown, or
+-- our note of your last Soulstone, which also holds while you have none in your bags)
+local function SoulstoneReady()
+  if db and db.ssUsedAt and time() - db.ssUsedAt < SOULSTONE_TIME then return false end
+  for _, s in ipairs(SOULSTONES) do
+    local start = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(s[1])
+    if start and start ~= 0 then return false end
+  end
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -678,11 +688,6 @@ local function HasAny(buffs, ...)
   end
 end
 
-local function ItemReady(id)
-  local start = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(id)
-  return start == 0
-end
-
 local function Clock(sec)
   sec = math.max(0, math.floor(sec))
   if sec >= 3600 then return string.format("%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60) end
@@ -749,20 +754,21 @@ local REMINDERS = {
       return "bad", 1, "Missing"
     end },
   { key = "rSoulstone", label = "Soulstone", icon = function() return GetItemIcon(16896) end,
-    eval = function()
+    eval = function(b)
       local left = db.ssUntil and db.ssUntil - time() or 0
       if left > 0 and db.ssTracker then
         return "ok", left / SOULSTONE_TIME, Clock(left), "Soulstone: " .. (db.ssName or "?")
       end
+      -- "Not used" / "Make one" only when a soulstone could be used now: off cooldown, and not
+      -- already on you (Soulstone Resurrection, any rank)
+      if b and HasAny(b, 20707, 20762, 20763, 20764, 20765) then return end
+      if not SoulstoneReady() then return end
       for _, s in ipairs(SOULSTONES) do
-        if GetItemCount(s[1]) > 0 then
-          if ItemReady(s[1]) then return "bad", 1, "Not used" end
-          return
-        end
+        if GetItemCount(s[1]) > 0 then return "bad", 1, "Not used" end
       end
       for _, s in ipairs(SOULSTONES) do
         if Known(s[2]) then
-          if GetItemCount(SHARD_ID) > 0 and ItemReady(s[1]) then return "bad", 1, "Make one" end
+          if GetItemCount(SHARD_ID) > 0 then return "bad", 1, "Make one" end
           return
         end
       end
