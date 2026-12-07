@@ -1,6 +1,6 @@
 name: Package and release
 
-# Push a tag like v1.0.1 on main to build the zip, make a GitHub release (and upload to CurseForge once the project ID is in the .toc and CF_API_KEY is set).
+# Push a tag like v1.0.1 on main to build the zip, make a GitHub release and upload to CurseForge.
 on:
   push:
     tags:
