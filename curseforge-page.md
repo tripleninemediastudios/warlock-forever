@@ -43,7 +43,7 @@ On by default (can be turned off): one party or raid line when you press Ritual 
 
 ### Tips tab
 
-A second tab in the settings with warlock tips and tricks: when Rank 1 Drain Soul and Rank 1 Rain of Fire are worth it, Soul Shards, Life Tap, leveling, your demons, dungeons and PvP.
+A second tab in the settings with warlock tips and tricks, grouped by topic and searchable: when Rank 1 Drain Soul and Rank 1 Rain of Fire are worth it, Soul Shards, Life Tap, leveling, your demons, dungeons and PvP.
 
 ### Commands
 
