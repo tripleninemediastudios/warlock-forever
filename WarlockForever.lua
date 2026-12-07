@@ -29,7 +29,7 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = false, healthstone = true, spellstone = true,
   firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
-  ssTracker = true, summonAnnounce = true,
+  ssTracker = false, summonAnnounce = true,
   shardOtherBags = false }
 local db
 
