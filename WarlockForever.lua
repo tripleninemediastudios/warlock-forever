@@ -914,10 +914,24 @@ end
 local function ClickBody(name)
   return "/click " .. name .. " LeftButton 1\n/click " .. name .. " LeftButton"
 end
+-- Soul Shard count on the stone buttons: the tooltip line names your best "Create ...stone"
+-- spell, and a spell that needs a reagent shows the reagent count (your shards) on the button.
+-- The "()" ends the name, so "(Major)" in it isn't read as a rank. The icon stays our own.
+local function ShardCountLine(createIDs)
+  for _, id in ipairs(createIDs) do
+    if Known(id) then
+      local name = LocalName(id, nil)
+      if name then return "#showtooltip " .. name .. "()\n" end
+    end
+  end
+  return ""
+end
+local SOULSTONE_CREATE = {}
+for i, s in ipairs(SOULSTONES) do SOULSTONE_CREATE[i] = s[2] end
 
 local ACTIONS = {
   { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
-    body = ClickBody("WarlockForeverSoulstone"),
+    body = function() return ShardCountLine(SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone") end,
     icon = function()
       local t = stone:GetAttribute("type")
       if t == "item" then return GetItemIcon(tonumber((stone:GetAttribute("item") or ""):match("%d+"))) end
@@ -929,13 +943,16 @@ local ACTIONS = {
 local STONE_ACTIONS = {}
 for _, s in ipairs(STONE_BUTTONS) do
   local fallback = s.ranks[#s.ranks][2]
+  local creates = {}
+  for i, r in ipairs(s.ranks) do creates[i] = r[1] end
   local a = { key = s.key, label = s.label, macro = "WLF " .. s.label,
     -- Spellstone / Firestone you have: use it, then /use 16 targets your equipped weapon (main
     -- hand), so it's applied in the same press. Only added while you have one, so it never
     -- fires a weapon's own on-use effect.
     body = function()
-      if s.apply and s.have then return ClickBody(s.name) .. "\n/use 16" end
-      return ClickBody(s.name)
+      local body = ShardCountLine(creates) .. ClickBody(s.name)
+      if s.apply and s.have then return body .. "\n/use 16" end
+      return body
     end,
     icon = function() return s.icon or GetItemIcon(fallback) end }
   ACTIONS[#ACTIONS + 1] = a
