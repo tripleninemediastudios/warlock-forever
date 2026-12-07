@@ -1396,7 +1396,7 @@ local function BuildPanel()
   end
   local function Gap() y = y - 10 end
 
-  ---------------------------------------------------------------- Column 1: buttons
+  ---------------------------------------------------------------- Column 1: shards and summoning
   Section("Soul Shards")
   Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag "
     .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item, "
@@ -1410,11 +1410,46 @@ local function BuildPanel()
     .. "Shard Trim works with every rank.")
   Gap()
 
-  Section("Stones")
-  Hint("Uses the stone you have, or creates one when you have none.")
-  DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
-  Gap()
-
+  Section("Summoning a player")
+  Hint("Ritual of Summoning pressed from your bar.")
+  Box("Announce in party or raid", "summonAnnounce", "One line in party or raid chat when you press Ritual of Summoning. "
+    .. "On by default; untick to stay quiet.")
+  do -- your own message; {target} becomes the name, empty uses the default (shown grayed)
+    local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
+    e:SetSize(COL_WIDTH - 24, 20)
+    e:SetPoint("TOPLEFT", x + 24, y)
+    e:SetAutoFocus(false)
+    e:SetMaxLetters(200)
+    local ph = e:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ph:SetPoint("LEFT", 2, 0)
+    ph:SetPoint("RIGHT", -2, 0)
+    ph:SetJustifyH("LEFT")
+    ph:SetWordWrap(false)
+    ph:SetText(SUMMON_MSG_DEFAULT)
+    local function ShowPlaceholder() ph:SetShown(e:GetText() == "" and not e:HasFocus()) end
+    local function Save(self)
+      local text = self:GetText():gsub("^%s+", ""):gsub("%s+$", "")
+      db.summonMsg = text ~= "" and text or nil
+      self:SetText(db.summonMsg or "")
+      ShowPlaceholder()
+    end
+    e:SetScript("OnEditFocusGained", ShowPlaceholder)
+    e:SetScript("OnEditFocusLost", Save)
+    e:SetScript("OnTextChanged", ShowPlaceholder)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    e:SetScript("OnEscapePressed", function(self) self:SetText(db.summonMsg or "") self:ClearFocus() end)
+    e:SetScript("OnEnter", function(self)
+      Tip(self, "Summon message", "Your own line. {target} becomes the name of who you're summoning. "
+        .. "Leave it empty to use: " .. SUMMON_MSG_DEFAULT)
+    end)
+    e:SetScript("OnLeave", GameTooltip_Hide)
+    refreshers[#refreshers + 1] = function() e:SetText(db.summonMsg or "") ShowPlaceholder() end
+    y = y - 22
+    local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h:SetPoint("TOPLEFT", x + 26, y)
+    h:SetText("{target} becomes their name. Empty: the default.")
+    y = y - 16
+  end
   local col1Y = y
 
   ---------------------------------------------------------------- Column 2: alerts
@@ -1494,46 +1529,6 @@ local function BuildPanel()
   y = y - 120
   Gap()
 
-  Section("Summoning a player")
-  Hint("Ritual of Summoning pressed from your bar.")
-  Box("Announce in party or raid", "summonAnnounce", "One line in party or raid chat when you press Ritual of Summoning. "
-    .. "Off unless you turn it on.")
-  do -- your own message; {target} becomes the name, empty uses the default (shown grayed)
-    local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
-    e:SetSize(COL_WIDTH - 24, 20)
-    e:SetPoint("TOPLEFT", x + 24, y)
-    e:SetAutoFocus(false)
-    e:SetMaxLetters(200)
-    local ph = e:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    ph:SetPoint("LEFT", 2, 0)
-    ph:SetPoint("RIGHT", -2, 0)
-    ph:SetJustifyH("LEFT")
-    ph:SetWordWrap(false)
-    ph:SetText(SUMMON_MSG_DEFAULT)
-    local function ShowPlaceholder() ph:SetShown(e:GetText() == "" and not e:HasFocus()) end
-    local function Save(self)
-      local text = self:GetText():gsub("^%s+", ""):gsub("%s+$", "")
-      db.summonMsg = text ~= "" and text or nil
-      self:SetText(db.summonMsg or "")
-      ShowPlaceholder()
-    end
-    e:SetScript("OnEditFocusGained", ShowPlaceholder)
-    e:SetScript("OnEditFocusLost", Save)
-    e:SetScript("OnTextChanged", ShowPlaceholder)
-    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    e:SetScript("OnEscapePressed", function(self) self:SetText(db.summonMsg or "") self:ClearFocus() end)
-    e:SetScript("OnEnter", function(self)
-      Tip(self, "Summon message", "Your own line. {target} becomes the name of who you're summoning. "
-        .. "Leave it empty to use: " .. SUMMON_MSG_DEFAULT)
-    end)
-    e:SetScript("OnLeave", GameTooltip_Hide)
-    refreshers[#refreshers + 1] = function() e:SetText(db.summonMsg or "") ShowPlaceholder() end
-    y = y - 22
-    local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    h:SetPoint("TOPLEFT", x + 26, y)
-    h:SetText("{target} becomes their name. Empty: the default.")
-    y = y - 16
-  end
   local col2Y = y
 
   ---------------------------------------------------------------- Column 3: tracker
@@ -1581,11 +1576,21 @@ local function BuildPanel()
 
   -- Full width: Pet buttons. Rows = buttons (drag icon), columns = demons.
   x, y = 14, math.min(col1Y, col2Y) - 14
-  Section("Pet buttons", 796)
-  local ph = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  ph:SetPoint("TOPLEFT", x + 2, y)
-  ph:SetText("Drag a button to your bar, then pick what it does for each demon. It follows the demon you have out.")
-  y = y - 22
+  Section("Buttons for your bar", 796)
+  -- a small gold label with a gray note beside it, one line
+  local function Sub(text, note)
+    local s = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    s:SetPoint("TOPLEFT", x + 2, y)
+    s:SetText(text)
+    local n = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    n:SetPoint("LEFT", s, "RIGHT", 8, 0)
+    n:SetText(note)
+    y = y - 20
+  end
+  Sub("Stones", "Drag onto an action bar. Uses the stone you have, or creates one when you have none.")
+  DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
+  y = y - 4
+  Sub("Pet 1-4", "Drag onto an action bar, then pick what each does for each demon. It follows the demon you have out.")
   local COL_W, LEFT = 150, 70
   for c, family in ipairs(PET_FAMILIES) do
     local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
