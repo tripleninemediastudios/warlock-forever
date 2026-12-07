@@ -54,7 +54,7 @@ A second tab in the settings with warlock tips and tricks: when Rank 1 Drain Sou
 
 ### Settings
 
-One small window (`/wlf`) in three columns: your buttons, alerts, and the tracker, with the pet buttons below. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
+One small window (`/wlf`) in three columns: your buttons, alerts, and the tracker, with the pet buttons below, plus the Tips tab. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
 
 ### Light and quiet
 
