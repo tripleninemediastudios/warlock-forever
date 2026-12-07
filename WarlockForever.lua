@@ -1013,7 +1013,9 @@ local TIPS = {
     .. "- Shadowburn gives the shard back if the target dies within 5 seconds (and gives experience or honor).\n"
     .. "- Farm a stack before a dungeon: summons, a soulstone and healthstones for the group add up fast." },
   { "Life Tap and mana",
-    "- Life Tap turns health into mana. Tap while your Voidwalker tanks or right after a fight, then eat: "
+    "- Never sit at full health without full mana: Life Tap it. Your health comes back on its own, so health regen "
+    .. "is really mana regen.\n"
+    .. "- Life Tap turns health into mana. Tap while your Voidwalker tanks or right after a fight, then eat: "
     .. "warlocks drink far less than other casters.\n"
     .. "- Drain Life (and Siphon Life or Dark Pact if you take them) keep you going without sitting.\n"
     .. "- In a group, tap when the healer has mana to spare, never right before a pull." },
