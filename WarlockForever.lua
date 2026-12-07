@@ -1469,8 +1469,9 @@ local function BuildPanel()
     n:SetText(note)
     y = y - 20
   end
-  Sub("Stones", "Drag onto an action bar. Uses the stone you have, or creates one when you have none.")
-  DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
+  -- Soulstone and Healthstone buttons wait for a later version (feature/hs-ss-buttons)
+  Sub("Stones", "Drag onto an action bar. Uses the stone you have (onto your weapon), or creates one when you have none.")
+  DragRow({ STONE_ACTIONS[2], STONE_ACTIONS[3] })
   y = y - 4
   Sub("Pet 1-4", "Drag onto an action bar, then pick what each does for each demon. It follows the demon you have out.")
   local COL_W, LEFT = 150, 70
