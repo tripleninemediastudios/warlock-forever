@@ -510,23 +510,22 @@ end
 
 -- The icon for Pet button i: the ability it does for the demon you have out; with no
 -- demon out, the last icon seen for one of its choices (or the demon's summon icon).
-local SUMMON_IDS = { Imp = 688, Voidwalker = 697, Succubus = 712, Felhunter = 691 }
--- An empty Pet button shows its own demon portrait, never a "?": Imp, Voidwalker, Succubus, Felhunter.
-local PET_EMPTY_ICONS = { "Spell_Shadow_SummonImp", "Spell_Shadow_SummonVoidWalker",
-  "Spell_Shadow_SummonSuccubus", "Spell_Shadow_SummonFelHunter" }
+-- An empty Pet button: its own shadowy icon (one per button), never a "?" and never another
+-- demon's ability. Shown when the demon that's out has nothing on that button, or nothing is set.
+local PET_EMPTY_ICONS = { "Spell_Shadow_Possession", "Spell_Shadow_GatherShadows",
+  "Spell_Shadow_Twilight", "Spell_Shadow_ShadeTrueSight" }
 local function PetIcon(i)
-  if petButtons[i].texture then return petButtons[i].texture end
-  if not db then return PET_EMPTY_ICONS[i] or PET_EMPTY_ICONS[1] end
-  for _, family in ipairs(PET_FAMILIES) do
-    local choice = PetLayout(family)[i]
+  local empty = PET_EMPTY_ICONS[i] or PET_EMPTY_ICONS[1]
+  if petButtons[i].texture then return petButtons[i].texture end -- the demon that's out: its ability
+  if not db then return empty end
+  local family = UnitExists("pet") and UnitCreatureFamily("pet")
+  if family and not Hidden(family) and PET_ABILITIES[family] then return empty end -- out, nothing set
+  -- no demon out: the icon of the first demon's pick (as remembered from when it was out)
+  for _, f in ipairs(PET_FAMILIES) do
+    local choice = PetLayout(f)[i]
     if choice and db.petIcons and db.petIcons[choice] then return db.petIcons[choice] end
   end
-  for _, family in ipairs(PET_FAMILIES) do
-    if PetLayout(family)[i] and SUMMON_IDS[family] and Known(SUMMON_IDS[family]) then
-      return GetSpellTexture(SUMMON_IDS[family])
-    end
-  end
-  return PET_EMPTY_ICONS[i] or PET_EMPTY_ICONS[1]
+  return empty
 end
 
 ---------------------------------------------------------------------------
