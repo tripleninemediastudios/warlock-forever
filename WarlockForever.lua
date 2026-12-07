@@ -27,8 +27,8 @@ local function Known(id)
   if IsPlayerSpell then return IsPlayerSpell(id) end
   return IsSpellKnown(id)
 end
-local defaults = { shardTrim = true, announce = false, healthstone = true, spellstone = true,
-  firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
+local defaults = { shardTrim = true, announce = false,
+  nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
   ssTracker = false, summonAnnounce = true,
   shardOtherBags = false }
 local db
@@ -278,7 +278,6 @@ local function UpdateStoneButton(s)
   b:SetAttribute("spell", nil)
   b:SetAttribute("type", nil)
   s.icon = nil
-  if not db[s.key] then return end
   for _, r in ipairs(s.ranks) do
     for k = 2, #r do
       if GetItemCount(r[k]) > 0 then
@@ -1446,13 +1445,6 @@ local function BuildPanel()
   Section("Stones")
   Hint("Uses the stone you have, or creates one when you have none.")
   DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
-  local function StoneChanged()
-    UpdateStoneButtons()
-    Safe(UpdateMacroIcons)
-  end
-  for _, s in ipairs(STONE_BUTTONS) do
-    Box(s.label .. " button", s.key, "Turn off and the " .. s.label .. " button does nothing.", nil, StoneChanged)
-  end
   Gap()
 
   Section("Summon demons")
