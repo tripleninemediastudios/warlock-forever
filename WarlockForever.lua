@@ -2097,6 +2097,6 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     Say("Shard Trim " .. OnOff(db.shardTrim))
     Say("/wlf: settings window. /wlf trim | quiet | help")
     Say("Drain Soul: casting any rank from an action bar trims a full soul bag.")
-    Say("Soulstone macro: /click WarlockForeverSoulstone (uses your soulstone, or creates one).")
+    Say("Stone and Pet buttons: drag them onto your bar from /wlf.")
   end
 end)

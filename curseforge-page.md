@@ -27,13 +27,13 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 
 ### Tracker
 
-A small stack of bars, shown only when something needs your attention: red when it's missing, yellow when it's ready to use. Turn on "show everything" to keep every bar up with its time left.
+A small stack of bars, shown only when something needs your attention: red when it's missing, yellow when it's ready to use. Untick "Only show what needs attention" to keep every bar up with its time left. Drag it where you like, then lock it.
 
-Demon Armor, your demon, Soul Link, weapon stone, Soulstone (optional, off by default: who has it and the time left; ends early when they use or lose it, if they're in your group and nearby), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Each one can be turned off.
+Bars: Demon Armor, your demon, Soul Link, weapon stone, Soulstone (optional, off by default: who has it and the time left; ends early when they use or lose it, if they're in your group and nearby), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Each one can be turned off.
 
 ### Nightfall alert
 
-When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purple proc art shows around your character, like a mage's proc, with an optional sound. Pick both sides, one band across the top, or both; the settings show a live preview with a Noggenfogger skeleton in the middle.
+When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purple proc art shows around your character, like a mage's proc, with an optional sound. Pick the sides, a band across the top, or both; the settings show a live preview with a Noggenfogger skeleton in the middle.
 
 ### Summon announce
 
@@ -52,7 +52,7 @@ A second tab in the settings with warlock tips and tricks, grouped by topic and 
 
 ### Settings
 
-One small window (`/wlf`) in three columns: Soul Shards and summoning, the Nightfall alert, and the tracker with its bars, with every button for your bar together below, plus the Tips tab. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
+One small window (`/wlf`) in three columns: Soul Shards and summoning, the Nightfall alert, and the tracker with its bars, with every button for your bar together below, plus the Tips tab. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
 
 ### Light and quiet
 
