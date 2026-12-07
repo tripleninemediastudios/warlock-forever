@@ -1066,7 +1066,7 @@ local function BuildPanel()
   local o = CreateFrame("Frame", "WarlockForeverOptions", UIParent)
   panel = o
   o:SetSize(830, 400) -- three columns; height set at the end
-  o:SetPoint("CENTER")
+  o:SetPoint("CENTER", 0, 100) -- a little above the middle (kept on screen by SetClampedToScreen)
   o:SetFrameStrata("HIGH")
   o:SetToplevel(true)
   o:SetClampedToScreen(true)
