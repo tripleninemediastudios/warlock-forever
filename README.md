@@ -3,7 +3,7 @@
 A small World of Warcraft addon with helpers for warlocks, made for WoW Forever and Classic.
 
 ## Features
-- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Other bags only if you turn on "Also delete shards in my other bags" (off by default, never the bank; only while the soul bag is full, and only when the game's shard count says some are outside it). Tip in settings: put Rank 1 Drain Soul from the spellbook on your bar.
+- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Never touches any other bag or the bank. Tip in settings: put Rank 1 Drain Soul from the spellbook on your bar.
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
 - **Healthstone, Spellstone, Firestone buttons:** use the one you have (Spellstone and Firestone are applied straight to your main-hand weapon in the same press), or create your best rank. Every stone button shows your Soul Shard count.
 - **Nightfall alert:** purple proc art around your character when Shadow Trance procs (both sides, across the top, or both), optional sound.
@@ -55,4 +55,4 @@ Modeled on Simple Session Tracker, adjusted to what a warlock needs first and fo
 - **Everything optional:** every feature has a toggle in /wlf.
 - **Quiet errors:** wrapped scripts, no popups, at most 3 short chat lines a session, details saved for debugging.
 - **Look:** SST's flat dark own-window settings style; game icons, clean bars.
-- **Safe:** follows Blizzard's add-on policy (one action per key press, no automation); only ever deletes Soul Shards: from the soul bag, plus the backpack and other carried bags only if the player turns that option on (never the bank).
+- **Safe:** follows Blizzard's add-on policy (one action per key press, no automation); only ever deletes Soul Shards, and only from the soul bag (never other bags or the bank); one delete per key press.

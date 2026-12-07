@@ -1,10 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Tracker: the Soulstone bar only says "Make one" or "Not used" when a soulstone could be used now: its 30-minute cooldown is over and you don't have Soulstone Resurrection on yourself.
+
 ## 1.0.0
 
 First release.
 
-- Shard Trim: cast Drain Soul (any rank) from your action bar with your soul bag full, and the Soul Shard in the soul bag's last slot is deleted in the same press so the new one has room. Optional (off by default): while the soul bag is full, also delete Soul Shards that spilled into your backpack and other carried bags (never the bank). Only ever deletes Soul Shards. Optional chat line (off by default). Works with any rank of Drain Soul on any action bar, no special button needed.
+- Shard Trim: cast Drain Soul (any rank) from your action bar with your soul bag full, and the Soul Shard in the soul bag's last slot is deleted in the same press so the new one has room. Only ever deletes Soul Shards, only from the soul bag. Optional chat line (off by default). Works with any rank of Drain Soul on any action bar, no special button needed.
 - Buttons to drag onto your own action bars from the settings (`/wlf`), with real icons and no name text; no key bindings changed:
   - Soulstone, Healthstone, Spellstone and Firestone: use the one you have (Spellstone and Firestone applied straight to your main-hand weapon), or create your best rank. Each shows your Soul Shard count.
   - Pet 1-4: pick an ability or pet command per demon (Pet 1 and 2 start with each demon's two key abilities, Pet 3 and 4 empty); the button follows the demon you have out.
