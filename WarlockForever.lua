@@ -587,7 +587,7 @@ local REMINDERS = {
       if HasAny(b, 19028) then return "ok", 1, "On" end
       return "bad", 1, "Missing"
     end },
-  { key = "rWeapon", label = "Weapon oil / stone",
+  { key = "rWeapon", label = "Weapon stone",
     icon = function() return GetInventoryItemTexture("player", 16) or GetItemIcon(20749) end,
     eval = function()
       if not GetInventoryItemID("player", 16) then return end
@@ -1432,7 +1432,7 @@ local function QueueMacros()
 end
 
 -- Countdowns tick once a second while a timed bar is up; otherwise a check every 5 seconds
--- catches things that change without an event (weapon oils, soulstone cooldowns).
+-- catches things that change without an event (weapon stones, soulstone cooldowns).
 local trackTicks = 0
 C_Timer.NewTicker(1, function()
   trackTicks = trackTicks + 1
