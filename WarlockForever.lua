@@ -451,7 +451,14 @@ do
     end
     Safe(UpdateNightfall)
   end
-  local hardCast -- castGUID of a Shadow Bolt with a cast bar: that one doesn't use up the proc
+  -- A Shadow Bolt with a cast bar doesn't use up the proc. hardCast = its castGUID, or true
+  -- when the game hides the GUID; cleared when that cast ends either way.
+  local hardCast
+  local queued = false -- SPELL_UPDATE_USABLE fires on every mana change: one check per burst
+  local function Recheck()
+    queued = false
+    Safe(UpdateNightfall)
+  end
   local f = CreateFrame("Frame")
   f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_SHOW")
   f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_HIDE")
@@ -460,15 +467,24 @@ do
   f:RegisterEvent("SPELL_UPDATE_USABLE")
   f:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
   f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
   f:SetScript("OnEvent", Guard("nightfall", function(_, event, a1, a2, a3)
     if not isLock or not db or not db.nightfall then return end
     if event == "SPELL_UPDATE_USABLE" then
-      if InFight() then Safe(UpdateNightfall) end -- Shadow Bolt may have turned instant
+      if InFight() and not queued then -- Shadow Bolt may have turned instant
+        queued = true
+        C_Timer.After(0.1, Recheck)
+      end
     elseif event == "UNIT_SPELLCAST_START" then
-      if not Hidden(a3) and SHADOW_BOLT[a3] and not Hidden(a2) then hardCast = a2 end
+      if not Hidden(a3) and SHADOW_BOLT[a3] then hardCast = Hidden(a2) and true or a2 end
+    elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+      -- only that cast's own interrupt (key presses during a cast fire FAILED, never this)
+      if hardCast and not Hidden(a3) and SHADOW_BOLT[a3]
+        and (hardCast == true or (not Hidden(a2) and a2 == hardCast)) then hardCast = nil end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
       if Hidden(a3) or not SHADOW_BOLT[a3] then return end
-      local instant = Hidden(a2) or a2 ~= hardCast
+      -- instant = no cast bar went with it; when the GUIDs can't be compared, trust the cast bar
+      local instant = not hardCast or (hardCast ~= true and not Hidden(a2) and a2 ~= hardCast)
       hardCast = nil
       if instant and trance.seen then SetTrance(false) end
     else
