@@ -453,7 +453,7 @@ local function PetChoices(family)
   return list
 end
 
--- Defaults (Jack's picks): Pet 1 = each demon's key ability, Pet 2 = its second; 3 and 4 empty.
+-- Defaults: Pet 1 = each demon's key ability, Pet 2 = its second; 3 and 4 empty.
 local PET_DEFAULTS = {
   Voidwalker = { "Sacrifice", "Suffering" },
   Succubus   = { "Seduction", "Lesser Invisibility" },
