@@ -3,7 +3,7 @@
 A small World of Warcraft addon with helpers for warlocks. Final name to be decided.
 
 ## Features
-- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is nearly full, deletes Soul Shards from the end of the soul bag in that same press, so new shards have room (a WoW Forever kill can give more than one; keeps 2 slots free by default, 1-3 in settings). Other bags only if you turn on "Also delete shards in my other bags" (off by default, never the bank).
+- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Other bags only if you turn on "Also delete shards in my other bags" (off by default, never the bank; it only searches them when the game's shard count says some are outside the soul bag).
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
 - **Healthstone, Spellstone, Firestone buttons:** use (or equip) the one you have, or create your best rank. Each can be turned off.
 - **Summon buttons:** one per demon, casting Fel Domination first when you know it (optional); once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional).

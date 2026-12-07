@@ -29,7 +29,7 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = true, healthstone = true, spellstone = true,
   firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
-  ssTracker = true, summonAnnounce = false, shardRoom = 2,
+  ssTracker = true, summonAnnounce = false,
   shardOtherBags = false }
 local db
 
@@ -130,50 +130,49 @@ local function DeleteShardAt(bag, slot, anyBag)
   return false
 end
 
--- Only ever touches the soul bag. On WoW Forever a Drain Soul kill can give more than
--- one shard, so it keeps room for them: when your soul bags have fewer free slots than
--- you chose (2 by default), it deletes Soul Shards from the end of the soul bag until
--- they do. Other bags are never touched.
+-- When every soul bag is full, deletes the one Soul Shard in the last slot so the next
+-- shard has room. Optionally (off unless you turn it on), Soul Shards that spilled into
+-- your backpack or other carried bags are deleted too (never the bank).
 local function TrimShards()
   if not (db and db.shardTrim) or GetCursorInfo() then return end
-  local soulBags, free = {}, 0
+  local soulBags, free, inSoul = {}, 0, 0
   for bag = FIRST_BAG, LAST_BAG do
-    if C.GetContainerNumSlots(bag) > 0 then
+    local slots = C.GetContainerNumSlots(bag)
+    if slots > 0 then
       local soul, f = IsSoulBag(bag)
       if soul then
         free = free + f
+        inSoul = inSoul + slots - f -- a soul bag only holds shards
         soulBags[#soulBags + 1] = bag
       end
     end
   end
   if #soulBags == 0 then return end -- no soul bag: never delete anything
-  local need = math.max(1, math.min(3, tonumber(db.shardRoom) or 2)) - free
-  local deleted, spilled = 0, 0
-  if need > 0 then
+  local deleted, spilled = false, 0
+  if free == 0 then
     for _, bag in ipairs(soulBags) do
-      for slot = C.GetContainerNumSlots(bag), 1, -1 do -- from the last slot back
-        if deleted >= need then break end
-        if DeleteShardAt(bag, slot) then deleted = deleted + 1 end
-      end
-      if deleted >= need then break end
+      if DeleteShardAt(bag, C.GetContainerNumSlots(bag)) then deleted = true break end
     end
   end
-  -- Optional (off unless you turn it on): Soul Shards that spilled into your other bags
-  -- (backpack and non-soul bags you carry, never the bank) are deleted too.
+  -- Strays: only looks through the other bags when the game's shard count says some are
+  -- outside the soul bag, so most presses skip the search completely.
   if db.shardOtherBags then
-    for bag = BACKPACK, LAST_BAG do
-      if C.GetContainerNumSlots(bag) > 0 and not IsSoulBag(bag) then
-        for slot = 1, C.GetContainerNumSlots(bag) do
-          if DeleteShardAt(bag, slot, true) then spilled = spilled + 1 end
+    local n = GetItemCount(SHARD_ID)
+    local strays = Hidden(n) and 1 or (n - inSoul) -- count hidden: look anyway
+    -- the count may already include the delete above: then look anyway (a wasted search, never a missed one)
+    if deleted then strays = strays + 1 end
+    if strays > 0 then
+      for bag = BACKPACK, LAST_BAG do
+        if C.GetContainerNumSlots(bag) > 0 and not IsSoulBag(bag) then
+          for slot = 1, C.GetContainerNumSlots(bag) do
+            if DeleteShardAt(bag, slot, true) then spilled = spilled + 1 end
+          end
         end
       end
     end
   end
   if db.announce then
-    if deleted > 0 then
-      Say("soul bag nearly full, deleted " .. deleted .. (deleted == 1 and " Soul Shard" or " Soul Shards")
-        .. " to keep room for the next.")
-    end
+    if deleted then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
     if spilled > 0 then
       Say("deleted " .. spilled .. (spilled == 1 and " Soul Shard" or " Soul Shards") .. " from your other bags.")
     end
@@ -1098,12 +1097,9 @@ local function BuildPanel()
   Hint("Drag these to your action bar.")
   DragRow({ ACTIONS[1], ACTIONS[2] })
   Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag "
-    .. "is nearly full, deletes Soul Shards from the end of the soul bag so the new ones have room. Never touches "
-    .. "any other bag or any other item.")
+    .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item, "
+    .. "or any other bag unless you turn that on below.")
   Box("Chat line when a shard is deleted", "announce", nil, 18)
-  DropRow("Keep free in soul bag", 130, function()
-    return { { 1, "1 slot" }, { 2, "2 slots" }, { 3, "3 slots" } }
-  end, function() return db.shardRoom end, function(v) db.shardRoom = v end)
   Box("Also delete shards in my other bags", "shardOtherBags", "On a Drain Soul press, also deletes every Soul Shard "
     .. "in your backpack and other carried bags (never the bank). Only Soul Shards, each one checked twice. "
     .. "Leave it off if you keep extra shards outside the soul bag on purpose.", 18)
