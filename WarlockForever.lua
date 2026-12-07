@@ -29,7 +29,7 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = false, healthstone = true, spellstone = true,
   firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
-  ssTracker = true, summonAnnounce = false,
+  ssTracker = true, summonAnnounce = true,
   shardOtherBags = false }
 local db
 
@@ -310,7 +310,7 @@ end
 
 ---------------------------------------------------------------------------
 -- 2d. Ritual of Summoning: optional party/raid line when you start a summon.
--- Sent from your own key press (never on its own); off by default.
+-- Sent from your own key press (never on its own); on by default, can be turned off.
 ---------------------------------------------------------------------------
 local RITUAL_OF_SUMMONING = 698
 -- Your own message (settings); {target} becomes the name. Empty: this default.
