@@ -1006,7 +1006,7 @@ local TIPS = {
   { "Other cheap ranks",
     "- Rank 1 Corruption or Curse of Agony claims a contested mob for almost no mana.\n"
     .. "- A lower Health Funnel is cheaper when your demon only needs a little health.\n"
-    .. "- Life Tap is the exception: always use your top rank, it gives the most mana per health." },
+    .. "- Life Tap is the exception: use your top rank. Lower ranks only give less mana per cast, so you tap more often." },
   { "Soul Shards",
     "- Used by Summon Voidwalker, Succubus and Felhunter (not the Imp), Healthstone, Soulstone, Spellstone, "
     .. "Firestone, Ritual of Summoning, Shadowburn and Soul Fire.\n"
@@ -1144,7 +1144,7 @@ local function BuildTips(o, title)
     prev = t
   end
   Pick("settings")
-  o:HookScript("OnShow", function() Pick("settings") end) -- opens on Settings every time
+  o.ShowTab = Pick -- the window's own OnShow calls it (a HookScript would be lost to GuardScripts)
 end
 
 local function BuildPanel()
@@ -1473,7 +1473,10 @@ local function BuildPanel()
     Box(r.label, r.key, nil, nil, RemindRefresh)
     if r.key == "rSoulstone" then
       Box("Who has it, and time left", "ssTracker", "After you soulstone someone, the bar shows their name and the "
-        .. "30 minutes counting down. It ends early when they use it or lose it, if they're in your group and nearby.", 18, RemindRefresh)
+        .. "30 minutes counting down. It ends early when they use it or lose it, if they're in your group and nearby.", 18, function()
+          RemindRefresh()
+          if WatchSoulstone then WatchSoulstone() end -- start or stop following who has it
+        end)
     elseif r.key == "rShards" then
       local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       t:SetPoint("TOPLEFT", x + 28, y - 4)
@@ -1582,6 +1585,7 @@ local function BuildPanel()
   watch:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
   watch:SetScript("OnEvent", function() C_Timer.After(0.2, function() Safe(o.Fit) end) end)
   o:SetScript("OnShow", function()
+    if o.ShowTab then Safe(o.ShowTab, "settings") end -- opens on Settings every time
     Safe(o.Fit)
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
@@ -1590,7 +1594,7 @@ local function BuildPanel()
     remind.preview = false
     Safe(UpdateReminders)
   end)
-  Safe(BuildTips, o, title) -- after OnShow is set: it hooks it
+  Safe(BuildTips, o, title) -- the Tips tab and the Settings | Tips switch
   GuardScripts(o, "settings", true) -- every button and box in the window, errors stay quiet
 end
 
