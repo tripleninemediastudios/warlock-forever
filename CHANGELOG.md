@@ -4,7 +4,7 @@
 
 First release.
 
-- Shard Trim: cast Drain Soul (any rank) from your action bar with your soul bag nearly full, and Soul Shards at the end of the soul bag are deleted in the same press so the new ones have room (on WoW Forever a kill can give more than one). Keeps 2 slots free by default (1-3 in settings). Only ever deletes Soul Shards, only from the soul bag. Optional (off by default): also delete Soul Shards that spilled into your backpack and other carried bags. Optional chat line.
+- Shard Trim: cast Drain Soul (any rank) from your action bar with your soul bag full, and the Soul Shard in the soul bag's last slot is deleted in the same press so the new one has room. Optional (off by default): also delete Soul Shards that spilled into your backpack and other carried bags (never the bank). Only ever deletes Soul Shards. Optional chat line.
 - Buttons to drag onto your own action bars from the settings (`/wlf`), with real icons and no name text; no key bindings changed:
   - Drain Soul at the rank you pick (1-4 or highest), with Shard Trim.
   - Soulstone, Healthstone, Spellstone and Firestone: use (or equip) the one you have, or create your best rank.
