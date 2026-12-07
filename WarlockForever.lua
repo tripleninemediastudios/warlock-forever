@@ -1446,9 +1446,17 @@ local function BuildPanel()
     t:SetText(label)
     cb.label = t
     cb:SetScript("OnClick", function(self)
+      -- a sub-option can't change while the option above it is off
+      if self.parentKey and not db[self.parentKey] then
+        self:SetChecked(db[key])
+        return
+      end
       db[key] = self:GetChecked() and true or false
       if after then Safe(after) end
-      if o.UpdateDeps then Safe(o.UpdateDeps) end
+      if o.UpdateDeps then
+        Safe(o.UpdateDeps)
+        C_Timer.After(0, function() Safe(o.UpdateDeps) end) -- again next frame, after the click settles
+      end
     end)
     if tip then
       cb:SetScript("OnEnter", function(self) Tip(self, label, tip) end)
@@ -1463,22 +1471,25 @@ local function BuildPanel()
   -- They keep their value, so turning the option back on brings them back as they were.
   local deps = {}
   local function DependsOn(key, widget, label)
-    if widget then deps[#deps + 1] = { key = key, w = widget, label = label or widget.label } end
+    if not widget then return end
+    if widget.SetChecked then widget.parentKey = key end -- a checkbox: also refuses clicks while off
+    deps[#deps + 1] = { key = key, w = widget, label = label or widget.label }
   end
-  o.UpdateDeps = function()
-    for _, d in ipairs(deps) do
-      local on = db[d.key] and true or false
-      if d.w.Enable then
-        if on then d.w:Enable() else
-          if d.w.ClearFocus then d.w:ClearFocus() end
-          d.w:Disable()
-        end
-      end
-      d.w:SetAlpha(on and 1 or 0.45)
-      if d.label and d.label.SetTextColor then
-        if on then d.label:SetTextColor(1, 1, 1) else d.label:SetTextColor(0.5, 0.5, 0.5) end
+  local function GrayOne(d)
+    local on = db[d.key] and true or false
+    if d.w.Enable then
+      if on then d.w:Enable() else
+        if d.w.ClearFocus then d.w:ClearFocus() end
+        d.w:Disable()
       end
     end
+    d.w:SetAlpha(on and 1 or 0.45)
+    if d.label and d.label.SetTextColor then
+      if on then d.label:SetTextColor(1, 1, 1) else d.label:SetTextColor(0.5, 0.5, 0.5) end
+    end
+  end
+  o.UpdateDeps = function()
+    for _, d in ipairs(deps) do Safe(GrayOne, d) end -- one odd widget never stops the rest
   end
 
   -- Icon you drag onto an action bar (or click, then click a bar slot).
