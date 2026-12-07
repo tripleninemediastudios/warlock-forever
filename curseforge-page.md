@@ -14,7 +14,7 @@
 
 ### Soul Shards that never overflow
 
-Cast Drain Soul from your action bar with your soul bag full, and the Soul Shard in its last slot is deleted in the same press, so the new shard has room instead of landing in your other bags. Turn on "Also delete shards in my other bags" (off by default; never the bank) to also clear shards that spilled into your backpack. It only ever deletes Soul Shards.
+Cast Drain Soul from your action bar with your soul bag full, and the Soul Shard in its last slot is deleted in the same press, so the new shard has room instead of landing in your other bags. Turn on "Also delete shards in my other bags" (off by default; never the bank) to also clear shards that spilled into your backpack while your soul bag is full. It only ever deletes Soul Shards.
 
 ### Buttons you drag to your own bars
 

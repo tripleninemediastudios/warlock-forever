@@ -4,7 +4,7 @@
 
 First release.
 
-- Shard Trim: cast Drain Soul (any rank) from your action bar with your soul bag full, and the Soul Shard in the soul bag's last slot is deleted in the same press so the new one has room. Optional (off by default): also delete Soul Shards that spilled into your backpack and other carried bags (never the bank). Only ever deletes Soul Shards. Optional chat line (off by default).
+- Shard Trim: cast Drain Soul (any rank) from your action bar with your soul bag full, and the Soul Shard in the soul bag's last slot is deleted in the same press so the new one has room. Optional (off by default): while the soul bag is full, also delete Soul Shards that spilled into your backpack and other carried bags (never the bank). Only ever deletes Soul Shards. Optional chat line (off by default).
 - Buttons to drag onto your own action bars from the settings (`/wlf`), with real icons and no name text; no key bindings changed:
   - Drain Soul at the rank you pick (1-4 or highest), with Shard Trim.
   - Soulstone, Healthstone, Spellstone and Firestone: use (or equip) the one you have, or create your best rank.
