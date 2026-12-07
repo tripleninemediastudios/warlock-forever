@@ -286,13 +286,14 @@ local function UpdateStoneButton(s)
   b:SetAttribute("spell", nil)
   b:SetAttribute("type", nil)
   b:SetAttribute("macrotext", nil)
-  s.icon, s.have = nil, false
+  s.icon, s.have, s.itemID = nil, false, nil
   for _, r in ipairs(s.ranks) do
     for k = 2, #r do
       if GetItemCount(r[k]) > 0 then
         b:SetAttribute("type", "item")
         b:SetAttribute("item", "item:" .. r[k])
         s.have = true -- Spellstone / Firestone: the bar macro then puts it on your weapon (/use 16)
+        s.itemID = r[k]
         s.icon = GetItemIcon(r[k])
         return
       end
@@ -933,10 +934,14 @@ end
 local function ClickBody(name)
   return "/click " .. name .. " LeftButton 1\n/click " .. name .. " LeftButton"
 end
--- Soul Shard count on the stone buttons: the tooltip line names your best "Create ...stone"
--- spell, and a spell that needs a reagent shows the reagent count (your shards) on the button.
+-- The stone buttons read the right state either way: the macro's first line names what a
+-- press will do. Have the stone: the item (bright when ready, dark on cooldown, its tooltip).
+-- Don't: your best "Create ...stone" spell, which shows your Soul Shard count (a spell that
+-- needs a reagent shows the reagent count) and is dim only when you can't make one.
 -- The "()" ends the name, so "(Major)" in it isn't read as a rank. The icon stays our own.
-local function ShardCountLine(createIDs)
+-- Only rewritten when the state changes (bags, out of combat), so it costs next to nothing.
+local function StateLine(itemID, createIDs)
+  if itemID then return "#showtooltip item:" .. itemID .. "\n" end
   for _, id in ipairs(createIDs) do
     if Known(id) then
       local name = LocalName(id, nil)
@@ -947,10 +952,15 @@ local function ShardCountLine(createIDs)
 end
 local SOULSTONE_CREATE = {}
 for i, s in ipairs(SOULSTONES) do SOULSTONE_CREATE[i] = s[2] end
+-- the soulstone you have (its item ID), or nil
+local function SoulstoneHeld()
+  if stone:GetAttribute("type") ~= "item" then return nil end
+  return tonumber((stone:GetAttribute("item") or ""):match("%d+"))
+end
 
 local ACTIONS = {
   { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
-    body = function() return ShardCountLine(SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone") end,
+    body = function() return StateLine(SoulstoneHeld(), SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone") end,
     icon = function()
       local t = stone:GetAttribute("type")
       if t == "item" then return GetItemIcon(tonumber((stone:GetAttribute("item") or ""):match("%d+"))) end
@@ -969,7 +979,7 @@ for _, s in ipairs(STONE_BUTTONS) do
     -- hand), so it's applied in the same press. Only added while you have one, so it never
     -- fires a weapon's own on-use effect.
     body = function()
-      local body = ShardCountLine(creates) .. ClickBody(s.name)
+      local body = StateLine(s.itemID, creates) .. ClickBody(s.name)
       if s.apply and s.have then return body .. "\n/use 16" end
       return body
     end,

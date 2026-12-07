@@ -22,7 +22,7 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 
 | Button | What it does |
 |---|---|
-| **Soulstone / Healthstone / Spellstone / Firestone** | Uses the one you have (Spellstone and Firestone are applied straight to your main-hand weapon, no extra click), or creates your best rank when you have none. Shows your Soul Shard count |
+| **Soulstone / Healthstone / Spellstone / Firestone** | Uses the one you have (Spellstone and Firestone are applied straight to your main-hand weapon, no extra click), or creates your best rank when you have none. Have one: the button shows that stone, bright when ready. None: the Create spell with your Soul Shard count |
 | **Pet 1-4** | Pick an ability or pet command per demon for each button. Pet 1 starts as each demon's key ability (Sacrifice, Seduction, Spell Lock, Fire Shield) and Pet 2 its second; Pet 3 and 4 start empty. The button does the right one for the demon you have out |
 
 ### Tracker
