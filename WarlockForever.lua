@@ -29,7 +29,7 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = true, healthstone = true, spellstone = true,
   firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
-  ssTracker = true, summonAnnounce = false }
+  ssTracker = true, summonAnnounce = false, shardRoom = 2 }
 local db
 
 local function Say(msg)
@@ -124,26 +124,35 @@ local function DeleteShardAt(bag, slot)
   return false
 end
 
--- Only ever touches the soul bag: when every soul bag is full, deletes the one
--- Soul Shard in the last slot so the next shard has room. Other bags are never touched.
+-- Only ever touches the soul bag. On WoW Forever a Drain Soul kill can give more than
+-- one shard, so it keeps room for them: when your soul bags have fewer free slots than
+-- you chose (2 by default), it deletes Soul Shards from the end of the soul bag until
+-- they do. Other bags are never touched.
 local function TrimShards()
   if not (db and db.shardTrim) or GetCursorInfo() then return end
-  local soulBags = {}
+  local soulBags, free = {}, 0
   for bag = FIRST_BAG, LAST_BAG do
     if C.GetContainerNumSlots(bag) > 0 then
-      local soul, free = IsSoulBag(bag)
+      local soul, f = IsSoulBag(bag)
       if soul then
-        if free > 0 then return end -- there is room: nothing to do
+        free = free + f
         soulBags[#soulBags + 1] = bag
       end
     end
   end
+  local need = math.max(1, math.min(3, tonumber(db.shardRoom) or 2)) - free
+  if need <= 0 or #soulBags == 0 then return end -- there is room: nothing to do
+  local deleted = 0
   for _, bag in ipairs(soulBags) do
-    local slot = C.GetContainerNumSlots(bag)
-    if DeleteShardAt(bag, slot) then
-      if db.announce then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
-      return
+    for slot = C.GetContainerNumSlots(bag), 1, -1 do -- from the last slot back
+      if deleted >= need then break end
+      if DeleteShardAt(bag, slot) then deleted = deleted + 1 end
     end
+    if deleted >= need then break end
+  end
+  if deleted > 0 and db.announce then
+    Say("soul bag nearly full, deleted " .. deleted .. (deleted == 1 and " Soul Shard" or " Soul Shards")
+      .. " to keep room for the next.")
   end
 end
 
@@ -1064,10 +1073,13 @@ local function BuildPanel()
   Section("Soul Shards")
   Hint("Drag these to your action bar.")
   DragRow({ ACTIONS[1], ACTIONS[2] })
-  Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag is full, "
-    .. "deletes the Soul Shard in the soul bag's last slot so the new one has room. Never touches any other bag "
-    .. "or any other item.")
+  Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag "
+    .. "is nearly full, deletes Soul Shards from the end of the soul bag so the new ones have room. Never touches "
+    .. "any other bag or any other item.")
   Box("Chat line when a shard is deleted", "announce", nil, 18)
+  DropRow("Keep free in soul bag", 130, function()
+    return { { 1, "1 slot" }, { 2, "2 slots" }, { 3, "3 slots" } }
+  end, function() return db.shardRoom end, function(v) db.shardRoom = v end)
   DropRow("Drain Soul rank", 130, function()
     return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest" } }
   end, function() return db.drainRank end, function(v)
