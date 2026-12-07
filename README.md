@@ -24,28 +24,28 @@ Shard Trim needs no button: it hooks the game's action bar press, so any Drain S
 - `/wlf quiet`: Shard Trim chat message on or off
 
 ## Release checklist (CurseForge)
-- [x] Final name: Warlock Forever (Jack, 6 Dec)
-- [ ] Tested in game by Jack; no saved errors (`ADDON=WarlockForever bash ../check-sst-errors.sh`)
-- [x] Pet button defaults decided (Jack, 6 Dec)
+- [x] Final name: Warlock Forever (6 Dec)
+- [ ] Tested in game; no saved errors (`ADDON=WarlockForever bash ../check-sst-errors.sh`)
+- [x] Pet button defaults decided (6 Dec)
 - [x] No test or demo slash commands left (checked 6 Dec)
-- [x] CurseForge project created (Jack, 6 Dec): ID 1857620, in the toc
+- [x] CurseForge project created (6 Dec): ID 1857620, in the toc
 - [ ] `CF_API_KEY` secret added to this repo
 - [x] Logo (art/logo.png, made by art/make_logo.py)
-- [ ] Screenshots for the project page (Jack, in game)
-- [ ] Repo public, if the CurseForge page links to the source (Jack decides)
+- [ ] Screenshots for the project page (in game)
+- [x] Repo public, so the CurseForge page links to the source
 - [x] Changelog heading set to 1.0.0 (6 Dec)
-- [ ] PR dev -> main merged (Jack says go); tag v1.0.0
+- [ ] PR dev -> main merged; tag v1.0.0
 
 ## Dev
 `dev-install.cmd` copies the addon into the game's AddOns folder; then `/reload`. A `.toc` change needs a full restart.
 
 **Branches and releases (same process as Simple Session Tracker):**
 - `main`: released code only. Never commit to it directly.
-- `dev`: what Jack plays (dev-install.cmd installs from it). Every push builds a test zip (GitHub Actions, nothing uploaded).
-- `feature/<name>`: every new feature or change starts here, branched off `dev`; merged into `dev` (and installed) for Jack to see and test.
+- `dev`: what gets played and tested (dev-install.cmd installs from it). Every push builds a test zip (GitHub Actions, nothing uploaded).
+- `feature/<name>`: every new feature or change starts here, branched off `dev`; merged into `dev` (and installed) to see and test.
 - `hotfix/<version>`: an urgent fix for a released version; branched off `main`, released, then `main` merged back into `dev`.
 - Changes go under `## Unreleased` in CHANGELOG.md as they are made.
-- Release only when Jack says he is happy: PR `dev` -> `main`, set the changelog heading to the version, merge, tag `vX.Y.Z` on main. The tag builds the zip and the GitHub release (and uploads to CurseForge once the project ID and CF_API_KEY are set). Versions bump the patch number (1.0.1, 1.0.2...).
+- Release only once it has been tested and approved: PR `dev` -> `main`, set the changelog heading to the version, merge, tag `vX.Y.Z` on main. The tag builds the zip and the GitHub release (and uploads to CurseForge once the project ID and CF_API_KEY are set). Versions bump the patch number (1.0.1, 1.0.2...).
 
 ## Guidelines (how this addon is built)
 Modeled on Simple Session Tracker, adjusted to what a warlock needs first and foremost.
