@@ -1001,7 +1001,9 @@ end
 
 -- Keeps existing macros current: icons, bodies, blank names (out of combat only).
 local macroState = {}
+local panel -- the settings window, once built (declared here so the macro refresh can see it)
 local function UpdateMacroIcons()
+  if panel and panel:IsShown() and panel.RefreshPetIcons then Safe(panel.RefreshPetIcons) end
   if InCombatLockdown() then return end
   local map = MacroIndexes()
   for _, a in ipairs(ACTIONS) do
@@ -1020,7 +1022,6 @@ end
 -- Settings window (/wlf): its own small window in the same flat style as
 -- Simple Session Tracker. Built on first open only, so it costs nothing until used.
 ---------------------------------------------------------------------------
-local panel
 local panelError
 
 local function Tip(owner, title, text)
@@ -1709,6 +1710,8 @@ local function BuildPanel()
   end
   y = y - 16
   local petIcons = {}
+  -- demon summoned, dismissed or sacrificed while the window is open: icons follow at once
+  o.RefreshPetIcons = function() for _, icon in ipairs(petIcons) do icon:Refresh() end end
   for r = 1, PET_BUTTONS do
     petIcons[r] = DragButton(PET_ACTIONS[r], x, y, false)
     local pl = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
