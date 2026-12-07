@@ -3,7 +3,7 @@
 A small World of Warcraft addon with helpers for warlocks. Final name to be decided.
 
 ## Features
-- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is nearly full, deletes Soul Shards from the end of the soul bag in that same press, so new shards have room (a WoW Forever kill can give more than one; keeps 2 slots free by default, 1-3 in settings). Never touches any other bag.
+- **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is nearly full, deletes Soul Shards from the end of the soul bag in that same press, so new shards have room (a WoW Forever kill can give more than one; keeps 2 slots free by default, 1-3 in settings). Other bags only if you turn on "Also delete shards in my other bags" (off by default, never the bank).
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
 - **Healthstone, Spellstone, Firestone buttons:** use (or equip) the one you have, or create your best rank. Each can be turned off.
 - **Summon buttons:** one per demon, casting Fel Domination first when you know it (optional); once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional).
@@ -52,4 +52,4 @@ Modeled on Simple Session Tracker, adjusted to what a warlock needs first and fo
 - **Everything optional:** every feature has a toggle in /wlf.
 - **Quiet errors:** wrapped scripts, no popups, at most 3 short chat lines a session, details saved for debugging.
 - **Look:** SST's flat dark own-window settings style; game icons, clean bars.
-- **Safe:** follows Blizzard's add-on policy (one action per key press, no automation); only ever deletes Soul Shards, only from the soul bag.
+- **Safe:** follows Blizzard's add-on policy (one action per key press, no automation); only ever deletes Soul Shards: from the soul bag, plus the backpack and other carried bags only if the player turns that option on (never the bank).

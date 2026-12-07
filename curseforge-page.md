@@ -14,7 +14,7 @@
 
 ### Soul Shards that never overflow
 
-Cast Drain Soul from your action bar with your soul bag nearly full, and Soul Shards at the end of the soul bag are deleted in the same press, so new shards have room instead of landing in your other bags. On WoW Forever a kill can give more than one shard, so it keeps 2 slots free by default (1 to 3 in settings). It only ever deletes Soul Shards, and only from your soul bag.
+Cast Drain Soul from your action bar with your soul bag nearly full, and Soul Shards at the end of the soul bag are deleted in the same press, so new shards have room instead of landing in your other bags. On WoW Forever a kill can give more than one shard, so it keeps 2 slots free by default (1 to 3 in settings). It only ever deletes Soul Shards, and only from your soul bag, unless you turn on "Also delete shards in my other bags" (off by default; never the bank).
 
 ### Buttons you drag to your own bars
 
