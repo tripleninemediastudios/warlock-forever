@@ -376,12 +376,41 @@ do
   nightfall:SetScript("OnHide", function() fade:Stop() pulse:Stop() end)
 end
 
+-- This client hides auras from addons in combat, so the buff check alone misses every
+-- proc in a fight. In combat the alert also goes by: Shadow Bolt turning instant, and the
+-- game's own proc signals (overlay / Shadow Bolt glow). A Shadow Bolt cast without a cast
+-- bar (the instant one) or 10 seconds (the buff's length) ends it.
+local SHADOW_BOLT = { [686] = true, [695] = true, [705] = true, [1088] = true, [1106] = true,
+  [7641] = true, [11659] = true, [11660] = true, [11661] = true, [25307] = true }
+local TRANCE_TIME = 10
+local trance = { seen = false } -- what the in-combat signals say
+
+local function InFight()
+  if InCombatLockdown() then return true end
+  local c = UnitAffectingCombat("player")
+  return Hidden(c) or c == true
+end
+
+-- true when Shadow Bolt is instant right now, nil when the game won't say.
+local function ShadowBoltInstant()
+  if not (C_Spell and C_Spell.GetSpellInfo) then return nil end
+  local ok, info = pcall(C_Spell.GetSpellInfo, 686)
+  if not ok or type(info) ~= "table" then return nil end
+  local t = info.castTime
+  if Hidden(t) or type(t) ~= "number" then return nil end
+  return t == 0
+end
+
 local function HasShadowTrance()
   if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
     local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, SHADOW_TRANCE)
-    if ok then return aura ~= nil end
+    if ok and not Hidden(aura) then
+      if aura ~= nil then return true end
+      if not InFight() then trance.seen = false return false end -- out of combat the buff check is the truth
+    end
   end
-  return false
+  if ShadowBoltInstant() then return true end
+  return trance.seen
 end
 
 -- Which art shows: "sides" (left and right), "top" (one band across the top) or "both".
@@ -407,6 +436,65 @@ local function UpdateNightfall()
   elseif not up and nightfall:IsShown() then
     nightfall:Hide()
   end
+end
+
+-- The in-combat signals. Cheap: only your own casts and the game's rare proc events.
+do
+  local function SetTrance(on)
+    trance.seen = on
+    if trance.timer then trance.timer:Cancel() trance.timer = nil end
+    if on then
+      trance.timer = C_Timer.NewTimer(TRANCE_TIME, function()
+        trance.timer, trance.seen = nil, false
+        Safe(UpdateNightfall)
+      end)
+    end
+    Safe(UpdateNightfall)
+  end
+  -- A Shadow Bolt with a cast bar doesn't use up the proc. hardCast = its castGUID, or true
+  -- when the game hides the GUID; cleared when that cast ends either way.
+  local hardCast
+  local queued = false -- SPELL_UPDATE_USABLE fires on every mana change: one check per burst
+  local function Recheck()
+    queued = false
+    Safe(UpdateNightfall)
+  end
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_SHOW")
+  f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_HIDE")
+  f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
+  f:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
+  f:RegisterEvent("SPELL_UPDATE_USABLE")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
+  f:SetScript("OnEvent", Guard("nightfall", function(_, event, a1, a2, a3)
+    if not isLock or not db or not db.nightfall then return end
+    if event == "SPELL_UPDATE_USABLE" then
+      if InFight() and not queued then -- Shadow Bolt may have turned instant
+        queued = true
+        C_Timer.After(0.1, Recheck)
+      end
+    elseif event == "UNIT_SPELLCAST_START" then
+      if not Hidden(a3) and SHADOW_BOLT[a3] then hardCast = Hidden(a2) and true or a2 end
+    elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+      -- only that cast's own interrupt (key presses during a cast fire FAILED, never this)
+      if hardCast and not Hidden(a3) and SHADOW_BOLT[a3]
+        and (hardCast == true or (not Hidden(a2) and a2 == hardCast)) then hardCast = nil end
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+      if Hidden(a3) or not SHADOW_BOLT[a3] then return end
+      -- instant = no cast bar went with it; when the GUIDs can't be compared, trust the cast bar
+      local instant = not hardCast or (hardCast ~= true and not Hidden(a2) and a2 ~= hardCast)
+      hardCast = nil
+      if instant and trance.seen then SetTrance(false) end
+    else
+      local id = a1
+      if Hidden(id) then return end
+      local mine = id == SHADOW_TRANCE or (event:find("GLOW") and SHADOW_BOLT[id])
+      if not mine then return end
+      SetTrance(event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
+    end
+  end))
 end
 
 ---------------------------------------------------------------------------
@@ -710,6 +798,13 @@ local REMINDERS = {
     icon = function() return GetInventoryItemTexture("player", 16) or GetItemIcon(20749) end,
     eval = function()
       if not GetInventoryItemID("player", 16) then return end
+      -- only once you can make a weapon stone (Firestone at 28, Spellstone at 36): before that a
+      -- red "Missing" would be something you can't fix
+      local canMake
+      for i = 2, 3 do -- STONE_BUTTONS: Spellstone, Firestone
+        for _, r in ipairs(STONE_BUTTONS[i].ranks) do canMake = canMake or Known(r[1]) end
+      end
+      if not canMake then return end
       local ok, has, ms = pcall(GetWeaponEnchantInfo)
       if not ok or Hidden(has) then return "?" end -- hidden: keep what it showed
       if has then
