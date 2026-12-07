@@ -503,10 +503,12 @@ end
 -- The icon for Pet button i: the ability it does for the demon you have out; with no
 -- demon out, the last icon seen for one of its choices (or the demon's summon icon).
 local SUMMON_IDS = { Imp = 688, Voidwalker = 697, Succubus = 712, Felhunter = 691 }
-local PET_EMPTY_ICON = "Spell_Shadow_EnslaveDemon" -- an empty Pet button: a demon icon, never a "?"
+-- An empty Pet button shows its own demon portrait, never a "?": Imp, Voidwalker, Succubus, Felhunter.
+local PET_EMPTY_ICONS = { "Spell_Shadow_SummonImp", "Spell_Shadow_SummonVoidWalker",
+  "Spell_Shadow_SummonSuccubus", "Spell_Shadow_SummonFelHunter" }
 local function PetIcon(i)
   if petButtons[i].texture then return petButtons[i].texture end
-  if not db then return PET_EMPTY_ICON end
+  if not db then return PET_EMPTY_ICONS[i] or PET_EMPTY_ICONS[1] end
   for _, family in ipairs(PET_FAMILIES) do
     local choice = PetLayout(family)[i]
     if choice and db.petIcons and db.petIcons[choice] then return db.petIcons[choice] end
@@ -516,7 +518,7 @@ local function PetIcon(i)
       return GetSpellTexture(SUMMON_IDS[family])
     end
   end
-  return PET_EMPTY_ICON
+  return PET_EMPTY_ICONS[i] or PET_EMPTY_ICONS[1]
 end
 
 ---------------------------------------------------------------------------
