@@ -135,8 +135,8 @@ local function DeleteShardAt(bag, slot, anyBag)
 end
 
 -- When every soul bag is full, deletes the one Soul Shard in the last slot so the next
--- shard has room. Optionally (off unless you turn it on), Soul Shards that spilled into
--- your backpack or other carried bags are deleted too (never the bank).
+-- shard has room. Optionally (off unless you turn it on), while the soul bag is full, Soul
+-- Shards that spilled into your backpack or other carried bags are deleted too (never the bank).
 -- One trim per key press: the button fires on key down and up, and the action bar hook
 -- runs too, while the game may not have updated the bag yet. After a run, further runs
 -- wait until the bag has updated (or 1.5 s), so one press can never delete twice.
@@ -176,9 +176,10 @@ local function TrimShards()
       end
     end
   end
-  -- Strays: only looks through the other bags when the game's shard count says some are
-  -- outside the soul bag, so most presses skip the search completely.
-  if db.shardOtherBags then
+  -- Strays: only while the soul bag is full (with room, a stray is still a good shard you can
+  -- move in), and only when the game's shard count says some are outside the soul bag, so
+  -- most presses skip the search completely.
+  if db.shardOtherBags and free == 0 then
     local n = GetItemCount(SHARD_ID)
     local strays = Hidden(n) and 1 or (n - inSoul) -- count hidden: look anyway
     -- the count may already include the delete above: then look anyway (a wasted search, never a missed one)
@@ -1461,8 +1462,9 @@ local function BuildPanel()
     .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item, "
     .. "or any other bag unless you turn that on below.")
   Box("Chat line when a shard is deleted", "announce", nil, 18)
-  Box("Also delete shards in my other bags", "shardOtherBags", "On a Drain Soul press, also deletes every Soul Shard "
-    .. "in your backpack and other carried bags (never the bank). Only Soul Shards, each one checked twice. "
+  Box("Also delete shards in my other bags", "shardOtherBags", "On a Drain Soul press with your soul bag full, also "
+    .. "deletes every Soul Shard in your backpack and other carried bags (never the bank). With room in the soul "
+    .. "bag they're left alone. Only Soul Shards, each one checked twice. "
     .. "Leave it off if you keep extra shards outside the soul bag on purpose.", 18)
   DropRow("Drain Soul rank", 130, function()
     return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest" } }
