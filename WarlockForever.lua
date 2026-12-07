@@ -1699,8 +1699,21 @@ local function BuildPanel()
       e:SetAutoFocus(false)
       e:SetNumeric(true)
       e:SetMaxLetters(2)
-      -- the box shows the number while the Soul Shards bar is on, and is empty while it's off
-      local function Show() e:SetText(db[r.key] and tostring(db.shardMin or 5) or "") end
+      -- Soul Shards bar on: the row works and shows the number. Off: grayed out, empty, can't be clicked.
+      local function Show()
+        local on = db[r.key] and true or false
+        if on then
+          e:SetText(tostring(db.shardMin or 5))
+          e:Enable()
+          t:SetTextColor(1, 1, 1)
+        else
+          e:ClearFocus()
+          e:SetText("")
+          e:Disable()
+          t:SetTextColor(0.5, 0.5, 0.5)
+        end
+        e:SetAlpha(on and 1 or 0.4)
+      end
       local function Save(self)
         local n = tonumber(self:GetText())
         if n == 0 then
@@ -1718,7 +1731,11 @@ local function BuildPanel()
       e:SetScript("OnEnterPressed", function(self) Save(self) self:ClearFocus() end)
       e:SetScript("OnEditFocusLost", Save)
       e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-      cb:HookScript("OnClick", Show) -- ticking the box brings the number back, unticking empties it
+      cb:HookScript("OnClick", function() -- ticking starts again at 5; unticking empties and grays it
+        if db[r.key] then db.shardMin = 5 end
+        Show()
+        Safe(RemindRefresh)
+      end)
       refreshers[#refreshers + 1] = Show
       y = y - 22
     end
