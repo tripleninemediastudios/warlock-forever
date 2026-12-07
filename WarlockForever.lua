@@ -1909,6 +1909,10 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     ShotsAuto()
   elseif msg:match("^shot") then
     Shot(msg:match("^shot%s*(.-)$"))
+  elseif msg == "nf" then -- DEMO ONLY (remove before release): show or hide the Nightfall alert as if it procced
+    nightfall.shot = not nightfall.shot or nil
+    Safe(UpdateNightfall)
+    Say("Nightfall test " .. OnOff(nightfall.shot) .. (db.nightfall and "" or " (the alert is turned off in /wlf)"))
   elseif msg == "" then
     OpenSettings()
   else
