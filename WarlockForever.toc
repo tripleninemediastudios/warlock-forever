@@ -4,5 +4,6 @@
 ## Version: @project-version@
 ## IconTexture: Interface\Icons\INV_Misc_Gem_Amethyst_02
 ## SavedVariables: WarlockForeverDB
+## X-Curse-Project-ID: 1857620
 
 WarlockForever.lua
