@@ -97,10 +97,14 @@ end
 ---------------------------------------------------------------------------
 local function Hidden(v) return issecretvalue and issecretvalue(v) end
 
+-- Returns isSoulBag, freeSlots, known. known = false when the game hides the bag's type:
+-- then it is neither trimmed as a soul bag nor cleaned as an "other" bag.
 local function IsSoulBag(bag)
   local free, family = C.GetContainerNumFreeSlots(bag)
-  if Hidden(free) or Hidden(family) or type(family) ~= "number" then return false, 0 end
-  return bit.band(family, SOUL_BAG_FAMILY) ~= 0, free
+  if Hidden(free) or Hidden(family) or type(family) ~= "number" or type(free) ~= "number" then
+    return false, 0, false
+  end
+  return bit.band(family, SOUL_BAG_FAMILY) ~= 0, free, true
 end
 
 -- The only place anything is deleted. Every guard must pass, or nothing happens:
@@ -133,17 +137,30 @@ end
 -- When every soul bag is full, deletes the one Soul Shard in the last slot so the next
 -- shard has room. Optionally (off unless you turn it on), Soul Shards that spilled into
 -- your backpack or other carried bags are deleted too (never the bank).
+-- One trim per key press: the button fires on key down and up, and the action bar hook
+-- runs too, while the game may not have updated the bag yet. After a run, further runs
+-- wait until the bag has updated (or 1.5 s), so one press can never delete twice.
+local trimBusyUntil = 0
+local function TrimLog(what, bag, slot)
+  db.trimLog = db.trimLog or {}
+  table.insert(db.trimLog, 1, { when = date("%Y-%m-%d %H:%M:%S"), what = what, bag = bag, slot = slot })
+  while #db.trimLog > 20 do table.remove(db.trimLog) end
+end
 local function TrimShards()
   if not (db and db.shardTrim) or GetCursorInfo() then return end
-  local soulBags, free, inSoul = {}, 0, 0
+  if GetTime() < trimBusyUntil then return end
+  trimBusyUntil = GetTime() + 0.3 -- the same press (down, up, action bar hook)
+  local soulBags, isSoul, free, inSoul = {}, {}, 0, 0
   for bag = FIRST_BAG, LAST_BAG do
     local slots = C.GetContainerNumSlots(bag)
     if slots > 0 then
-      local soul, f = IsSoulBag(bag)
+      local soul, f, known = IsSoulBag(bag)
+      if not known then return end -- a bag's type is hidden right now: do nothing at all
       if soul then
         free = free + f
         inSoul = inSoul + slots - f -- a soul bag only holds shards
         soulBags[#soulBags + 1] = bag
+        isSoul[bag] = true
       end
     end
   end
@@ -151,7 +168,12 @@ local function TrimShards()
   local deleted, spilled = false, 0
   if free == 0 then
     for _, bag in ipairs(soulBags) do
-      if DeleteShardAt(bag, C.GetContainerNumSlots(bag)) then deleted = true break end
+      local slot = C.GetContainerNumSlots(bag)
+      if DeleteShardAt(bag, slot) then
+        deleted = true
+        TrimLog("soul bag full", bag, slot)
+        break
+      end
     end
   end
   -- Strays: only looks through the other bags when the game's shard count says some are
@@ -163,14 +185,20 @@ local function TrimShards()
     if deleted then strays = strays + 1 end
     if strays > 0 then
       for bag = BACKPACK, LAST_BAG do
-        if C.GetContainerNumSlots(bag) > 0 and not IsSoulBag(bag) then
+        local _, _, known = IsSoulBag(bag)
+        -- never a soul bag found above, and only bags whose type the game shows right now
+        if not isSoul[bag] and (known or bag == BACKPACK) and C.GetContainerNumSlots(bag) > 0 then
           for slot = 1, C.GetContainerNumSlots(bag) do
-            if DeleteShardAt(bag, slot, true) then spilled = spilled + 1 end
+            if DeleteShardAt(bag, slot, true) then
+              spilled = spilled + 1
+              TrimLog("other bag", bag, slot)
+            end
           end
         end
       end
     end
   end
+  if deleted or spilled > 0 then trimBusyUntil = GetTime() + 1.5 end -- until the bag has updated
   if db.announce then
     if deleted then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
     if spilled > 0 then
