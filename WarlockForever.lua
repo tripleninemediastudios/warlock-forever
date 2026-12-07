@@ -34,6 +34,9 @@ local defaults = { shardTrim = true, announce = false,
   ssTracker = false, summonAnnounce = true,
   shardOtherBags = false }
 local db
+-- Warlocks only: on any other class the addon stays idle (no events, no deleting, no
+-- macros, no tracker) and the settings window says so. Known once the addon has loaded.
+local isLock = true
 
 local function Say(msg)
   print("|cff9482c9Warlock Forever:|r " .. msg)
@@ -150,7 +153,7 @@ local function TrimLog(what, bag, slot)
   while #db.trimLog > 20 do table.remove(db.trimLog) end
 end
 local function TrimShards()
-  if not (db and db.shardTrim) or GetCursorInfo() then return end
+  if not (isLock and db and db.shardTrim) or GetCursorInfo() then return end
   if GetTime() < trimBusyUntil then return end
   trimBusyUntil = GetTime() + 0.3 -- the same press (down, up, action bar hook)
   local soulBags, isSoul, free, inSoul = {}, {}, 0, 0
@@ -318,7 +321,7 @@ local RITUAL_OF_SUMMONING = 698
 -- Your own message (settings); {target} becomes the name. Empty: this default.
 local SUMMON_MSG_DEFAULT = "Summoning {target}, please click the portal."
 local function AnnounceSummon()
-  if not (db and db.summonAnnounce) or not IsInGroup() then return end
+  if not (isLock and db and db.summonAnnounce) or not IsInGroup() then return end
   local who = UnitExists("target") and UnitName("target")
   if not who or Hidden(who) then who = "your target" end
   local msg = db.summonMsg
@@ -331,6 +334,7 @@ end
 -- can announce. Runs after the game's own UseAction, in that same key press.
 if UseAction then
   hooksecurefunc("UseAction", function(slot)
+    if not isLock then return end
     Safe(function()
       local id = ActionSpell(slot)
       if not id then return end
@@ -414,7 +418,7 @@ local function NightfallStyle()
 end
 
 local function UpdateNightfall()
-  if not db then return end
+  if not db or not isLock then return end
   NightfallStyle()
   local real = HasShadowTrance()
   local proc = real or nightfall.shot -- nightfall.shot: screenshot demo (demo branch only)
@@ -860,6 +864,7 @@ end
 local timedShown = false -- a row with a countdown is up: tick it every second
 local function UpdateReminders()
   if not db then return end
+  if not isLock then remind:Hide() return end
   local preview = remind.preview
   local shown = 0
   timedShown = false
@@ -1027,6 +1032,7 @@ end
 
 -- Makes (or refreshes) the macro and picks it up. Called from a click or drag.
 local function PickupAction(a)
+  if not isLock then return Say("this character isn't a warlock: the buttons only work on warlocks.") end
   if InCombatLockdown() then return Say("can't make macros in combat.") end
   local index = FindMacro(a)
   if index == 0 then
@@ -1047,7 +1053,7 @@ local macroState = {}
 local panel -- the settings window, once built (declared here so the macro refresh can see it)
 local function UpdateMacroIcons()
   if panel and panel:IsShown() and panel.RefreshPetIcons then Safe(panel.RefreshPetIcons) end
-  if InCombatLockdown() then return end
+  if not isLock or InCombatLockdown() then return end
   local map = MacroIndexes()
   for _, a in ipairs(ACTIONS) do
     local index = FindMacro(a, map)
@@ -1111,7 +1117,21 @@ local function BuildPanel()
   close:SetScript("OnEnter", function(self) cx:SetTextColor(1, 0.3, 0.3) Tip(self, "Close", "Open again with /wlf.") end)
   close:SetScript("OnLeave", function() cx:SetTextColor(1, 1, 1) GameTooltip:Hide() end)
 
-  local y, x = -36, 14
+  local TOP = isLock and -36 or -64
+  if not isLock then
+    local strip = o:CreateTexture(nil, "ARTWORK")
+    strip:SetPoint("TOPLEFT", 0, -26)
+    strip:SetPoint("TOPRIGHT", 0, -26)
+    strip:SetHeight(26)
+    strip:SetColorTexture(0.45, 0.08, 0.08, 0.9)
+    local warn = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    warn:SetPoint("LEFT", strip, "LEFT", 12, 0)
+    warn:SetPoint("RIGHT", strip, "RIGHT", -12, 0)
+    warn:SetJustifyH("LEFT")
+    warn:SetText("|cffffd100Not a warlock:|r Warlock Forever does nothing on this character. "
+      .. "Settings here are shared with your warlocks.")
+  end
+  local y, x = TOP, 14
   local refreshers = {}
   -- a section header: gold title with a thin purple line under it
   local function Section(text, width)
@@ -1319,7 +1339,7 @@ local function BuildPanel()
   local col1Y = y
 
   ---------------------------------------------------------------- Column 2: alerts
-  x, y = 290, -36
+  x, y = 290, TOP
   Section("Nightfall alert")
   Hint("Purple proc art when Shadow Trance procs (your next Shadow Bolt is instant).")
   Box("Show the alert", "nightfall", "Like a mage's proc, in warlock purple.", nil, UpdateNightfall)
@@ -1401,7 +1421,7 @@ local function BuildPanel()
   local col2Y = y
 
   ---------------------------------------------------------------- Column 3: the tracker, options then its bars
-  x, y = 560, -36
+  x, y = 560, TOP
   Section("Tracker")
   Hint("Small bars on screen: red when missing, yellow when ready to use.")
   Box("Show the tracker", "reminders", "A small stack of bars on screen, one for each bar you turn on below.", nil, RemindRefresh)
@@ -1594,7 +1614,7 @@ end
 -- Many events can fire at once (auras especially): batch them into one check.
 local reminderQueued = false
 local function QueueReminders()
-  if reminderQueued or not (db and db.reminders) then return end
+  if reminderQueued or not (isLock and db and db.reminders) then return end
   reminderQueued = true
   C_Timer.After(0.2, function()
     reminderQueued = false
@@ -1640,6 +1660,12 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
     end
     self:UnregisterEvent("ADDON_LOADED")
+    local _, class = UnitClass("player")
+    isLock = class == nil or class == "WARLOCK" -- unknown this early: count as a warlock
+    if not isLock then
+      remind:Hide()
+      return -- not a warlock: nothing else is listened to, nothing runs
+    end
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
@@ -1673,6 +1699,7 @@ local casts = CreateFrame("Frame")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4)
+  if not isLock then return end
   if event == "UNIT_SPELLCAST_SENT" then
     local target, spellID = a2, a4
     if Hidden(spellID) or not SOULSTONE_USE[spellID] then return end
@@ -1737,6 +1764,7 @@ do
   WatchSoulstone = function()
     watch:UnregisterEvent("UNIT_AURA")
     unit = nil
+    if not isLock then return end
     if not (db and db.ssTracker and db.ssUntil and db.ssUntil > time()) then return end
     unit = FindUnit(db.ssName)
     since = db.ssUntil - SOULSTONE_TIME
