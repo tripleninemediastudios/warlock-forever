@@ -52,7 +52,7 @@ A second tab in the settings with warlock tips and tricks, grouped by topic and 
 
 ### Settings
 
-One small window (`/wlf`) in three columns: Soul Shards and summoning, the Nightfall alert, and the tracker, with every button for your bar together below, plus the Tips tab. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
+One small window (`/wlf`) in three columns: Soul Shards and summoning, the Nightfall alert and tracker options, and the tracker bars, with every button for your bar together below, plus the Tips tab. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
 
 ### Light and quiet
 

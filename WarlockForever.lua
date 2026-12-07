@@ -1538,19 +1538,18 @@ local function BuildPanel()
   y = y - 120
   Gap()
 
-  local col2Y = y
-
-  ---------------------------------------------------------------- Column 3: tracker
-  x, y = 560, -36
   Section("Tracker")
   Hint("Small bars on screen: red when missing, yellow when ready to use.")
-  Box("Show the tracker", "reminders", "A small stack of bars for the things you turn on below.", nil, RemindRefresh)
+  Box("Show the tracker", "reminders", "A small stack of bars for the things you turn on under Tracker bars (right).", nil, RemindRefresh)
   Box("Only show what needs attention", "trackAttention", "On: a bar only pops up when something is missing (red) "
     .. "or ready to use (yellow). Off: every bar stays up, with time left on the purple ones.", 18, RemindRefresh)
   Box("Lock in place", "remindLocked", "Unlocked: drag the tracker to move it. Every bar you turned on shows "
     .. "while this window is open so you can place it.", 18, RemindRefresh)
-  Gap()
-  Section("Bars")
+  local col2Y = y
+
+  ---------------------------------------------------------------- Column 3: tracker bars
+  x, y = 560, -36
+  Section("Tracker bars")
   for _, r in ipairs(REMINDERS) do
     Box(r.label, r.key, nil, nil, RemindRefresh)
     if r.key == "rSoulstone" then
