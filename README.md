@@ -26,11 +26,11 @@ Shard Trim needs no button: it hooks the game's action bar press, so any Drain S
 
 ## Release checklist (CurseForge)
 - [x] Final name: Warlock Forever (6 Dec)
-- [ ] Tested in game; no saved errors (`ADDON=WarlockForever bash ../check-sst-errors.sh`)
+- [x] Tested in game; no saved errors (`ADDON=WarlockForever bash ../check-sst-errors.sh`)
 - [x] Pet button defaults decided (6 Dec)
 - [x] No test or demo slash commands left (checked 6 Dec)
 - [x] CurseForge project created (6 Dec): ID 1857620, in the toc
-- [ ] `CF_API_KEY` secret added to this repo
+- [x] `CF_API_KEY` secret added to this repo
 - [x] Logo (art/logo.png, made by art/make_logo.py)
 - [ ] Screenshots for the project page (in game)
 - [x] Repo public, so the CurseForge page links to the source

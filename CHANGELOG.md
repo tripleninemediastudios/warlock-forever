@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Tracker: the Soulstone bar only says "Make one" or "Not used" when a soulstone could be used now: its 30-minute cooldown is over and you don't have Soulstone Resurrection on yourself.
-
 ## 1.0.0
 
 First release.
@@ -12,7 +8,7 @@ First release.
 - Buttons to drag onto your own action bars from the settings (`/wlf`), with real icons and no name text; no key bindings changed:
   - Soulstone, Healthstone, Spellstone and Firestone: use the one you have (Spellstone and Firestone applied straight to your main-hand weapon), or create your best rank. The button reads true either way: with a stone it shows the stone (bright when ready, its cooldown and tooltip); without one, the Create spell with your Soul Shard count.
   - Pet 1-4: pick an ability or pet command per demon (Pet 1 and 2 start with each demon's two key abilities, Pet 3 and 4 empty); the button follows the demon you have out.
-- Tracker: small bars that pop up only when something needs you (red missing, yellow ready to use), or every bar with time left if you prefer. Steady in combat: when the game hides buff details, each bar keeps what it last knew. Demon Armor, demon, Soul Link, weapon stone, Soulstone (optional, off by default: who has it and time left; ends early when they use or lose it, if they're in your group and nearby), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Drag to move, lock in settings.
+- Tracker: small bars that pop up only when something needs you (red missing, yellow ready to use), or every bar with time left if you prefer. Steady in combat: when the game hides buff details, each bar keeps what it last knew. Demon Armor, demon, Soul Link, weapon stone, Soulstone (optional, off by default: who has it and time left; ends early when they use or lose it, if they're in your group and nearby), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). The Soulstone bar turns red ("Make one" or "Not used") only when a soulstone could be used now: off its 30-minute cooldown and not already on you. Drag to move, lock in settings.
 - Nightfall alert: the game's purple proc art when Shadow Trance procs, at both sides of your character, in one band across the top, or both; optional sound.
 - Summon announce (on by default, can be turned off): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
 - Settings window in the style of Simple Session Tracker; every feature can be turned off, and the options under it gray out while it is.
