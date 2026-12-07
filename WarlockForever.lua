@@ -1812,37 +1812,56 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff0000off|r" end
 -- SCREENSHOT DEMO (branch demo/screenshots only, never released): /wlf shot 1-6 sets up each
 -- screenshot, /wlf shot off puts your settings back.
 -- your bar button holding one of our macros (by its #wlf tag): its tooltip, as if hovered
-local BAR_NAMES = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton", "MultiBarLeftButton" }
-local function BarButtons() -- the default bars, then Bartender4's
-  local list = {}
-  for _, bar in ipairs(BAR_NAMES) do for i = 1, 12 do list[#list + 1] = _G[bar .. i] end end
-  for i = 1, 180 do list[#list + 1] = _G["BT4Button" .. i] end
-  return list
+-- the action slots holding one of our macros (by its #wlf tag), then any visible button showing
+-- one of them, whatever bar addon draws it (default bars, Bartender4 and the like)
+local function SlotsWith(tag)
+  local slots = {}
+  for slot = 1, 180 do
+    local kind, id = GetActionInfo(slot)
+    local body = kind == "macro" and id and select(3, GetMacroInfo(id))
+    if body and body:match("#wlf " .. tag .. "%s*$") then slots[slot] = true end
+  end
+  return slots
+end
+local function ButtonSlot(f)
+  local a = rawget(f, "action") or rawget(f, "_state_action")
+  if type(a) == "number" then return a end
+  if type(f.GetAction) == "function" then
+    local ok, kind, act = pcall(f.GetAction, f)
+    if ok then
+      if type(kind) == "number" then return kind end
+      if kind == "action" and type(act) == "number" then return act end
+    end
+  end
 end
 local function HoverBarButton(tags)
-  local buttons = BarButtons()
+  local found = 0
   for _, tag in ipairs(tags) do
-    for _, b in ipairs(buttons) do
-        local slot = b:IsVisible() and (b.action or (b._state_type == "action" and b._state_action))
-        if type(slot) == "number" and slot ~= 0 then
-          local kind, id = GetActionInfo(slot)
-          local body = kind == "macro" and id and select(3, GetMacroInfo(id))
-          if body and body:match("#wlf " .. tag .. "%s*$") then
-            local f = b:GetScript("OnEnter")
-            if f then f(b) end
+    local slots = SlotsWith(tag)
+    if next(slots) then
+      local f = EnumerateFrames()
+      while f do
+        if not f:IsForbidden() and f:IsVisible() and f:GetScript("OnEnter") then
+          local slot = ButtonSlot(f)
+          if slot and slots[slot] then
+            f:GetScript("OnEnter")(f)
             return true
           end
         end
+        f = EnumerateFrames(f)
+      end
+      found = found + 1
     end
   end
+  Say(found > 0 and "the button is on an action slot, but no visible bar shows it." or "no " .. table.concat(tags, "/") .. " button on any action slot.")
   return false
 end
 local SHOTS = {
   { msg = "settings window", fn = function() if not (panel and panel:IsShown()) then OpenSettings() end end },
   { msg = "Nightfall alert around your character", fn = function() nightfall.shot = true; UpdateNightfall() end },
   { msg = "tracker with every bar", fn = function() db.trackAttention = false; UpdateReminders() end },
-  { msg = "a stone button's tooltip", fn = function() return HoverBarButton({ "stone", "healthstone", "spellstone", "firestone" }) end },
-  { msg = "a Pet button's tooltip", fn = function() return HoverBarButton({ "pet1", "pet2", "pet3", "pet4" }) end },
+  { msg = "a stone button's tooltip", fn = function() local ok, r = pcall(HoverBarButton, { "stone", "healthstone", "spellstone", "firestone" }); return ok and r end },
+  { msg = "a Pet button's tooltip", fn = function() local ok, r = pcall(HoverBarButton, { "pet1", "pet2", "pet3", "pet4" }); return ok and r end },
   { msg = "status lines in chat", fn = function() SlashCmdList.WARLOCKFOREVER("help") end },
 }
 local function ShotClear()
