@@ -3,6 +3,7 @@
 ## 1.0.1
 
 - Nightfall alert now shows in combat too. The game hides buffs from addons during a fight, so in combat the alert also watches for Shadow Bolt turning instant and the game's own proc signals; casting the instant Shadow Bolt (or 10 seconds) ends it.
+- Tracker: the Weapon stone bar shows only once you can make a weapon stone (Firestone or Spellstone), so a low-level warlock no longer sees a "Missing" they can't fix.
 
 ## 1.0.0
 

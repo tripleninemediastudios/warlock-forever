@@ -782,6 +782,13 @@ local REMINDERS = {
     icon = function() return GetInventoryItemTexture("player", 16) or GetItemIcon(20749) end,
     eval = function()
       if not GetInventoryItemID("player", 16) then return end
+      -- only once you can make a weapon stone (Firestone at 28, Spellstone at 36): before that a
+      -- red "Missing" would be something you can't fix
+      local canMake
+      for i = 2, 3 do -- STONE_BUTTONS: Spellstone, Firestone
+        for _, r in ipairs(STONE_BUTTONS[i].ranks) do canMake = canMake or Known(r[1]) end
+      end
+      if not canMake then return end
       local ok, has, ms = pcall(GetWeaponEnchantInfo)
       if not ok or Hidden(has) then return "?" end -- hidden: keep what it showed
       if has then
