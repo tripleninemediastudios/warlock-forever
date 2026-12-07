@@ -1069,6 +1069,14 @@ local function BuildTips(o, title)
 
   -- two columns: each tip goes under whichever column is shorter
   local colW, gap = (W - 24) / 2, 24
+  -- page header: big gold title, a short gray line under it
+  local top = child:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  top:SetPoint("TOPLEFT", 0, 0)
+  top:SetText("Warlock Tips & Tricks")
+  local sub = child:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  sub:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -4)
+  sub:SetText("Small habits that save mana, shards and deaths.")
+  local HEAD = 46 -- room the header takes above the two columns
   local parts = {}
   for _, tip in ipairs(TIPS) do
     local h = child:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1090,7 +1098,7 @@ local function BuildTips(o, title)
   foot:SetText("General Classic warlock tips: a few things may play a little differently on WoW Forever.")
   -- placed when the tab opens: text heights are only right once the window is on screen
   local function Layout()
-    local colY = { 0, 0 }
+    local colY = { -HEAD, -HEAD }
     for _, p in ipairs(parts) do
       local c = colY[1] <= colY[2] and 1 or 2
       local cx = (c - 1) * (colW + gap)
