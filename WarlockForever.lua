@@ -28,7 +28,7 @@ local function Known(id)
   return IsSpellKnown(id)
 end
 local defaults = { shardTrim = true, announce = false,
-  nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
+  nightfall = true, nightfallSound = true, shardMin = 5, felDom = false, summonSoulLink = false,
   ssTracker = false, summonAnnounce = true,
   shardOtherBags = false }
 local db

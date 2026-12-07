@@ -23,7 +23,7 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 | Button | What it does |
 |---|---|
 | **Soulstone / Healthstone / Spellstone / Firestone** | Uses the one you have (Spellstone and Firestone get equipped first), or creates your best rank when you have none |
-| **Summon Imp / Voidwalker / Succubus / Felhunter** | Casts Fel Domination first when you know it (optional). Once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional) |
+| **Summon Imp / Voidwalker / Succubus / Felhunter** | Casts Fel Domination first when you know it (optional, off by default). Once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional, off by default) |
 | **Pet 1-4** | Pick an ability or pet command per demon for each button. The button does the right one for the demon you have out |
 
 ### Tracker
