@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tracker: the Weapon stone bar shows only once you can make a weapon stone (Firestone or Spellstone), so a low-level warlock no longer sees a "Missing" they can't fix.
+
 ## 1.0.0
 
 First release.

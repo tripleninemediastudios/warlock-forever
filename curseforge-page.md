@@ -29,7 +29,7 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 
 A small stack of bars, shown only when something needs your attention: red when it's missing, yellow when it's ready to use. Untick "Only show what needs attention" to keep every bar up with its time left. Drag it where you like, then lock it.
 
-Bars: Demon Armor, your demon, Soul Link, weapon stone, Soulstone (optional, off by default: who has it and the time left; ends early when they use or lose it, if they're in your group and nearby), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Each one can be turned off.
+Bars: Demon Armor, your demon, Soul Link, weapon stone (once you can make one), Soulstone (who has it and the time left, optional and off by default; ends early when they use or lose it, if they're in your group and nearby. It turns red with "Make one" or "Not used" when yours is off cooldown and not on you), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Each one can be turned off.
 
 ### Nightfall alert
 
