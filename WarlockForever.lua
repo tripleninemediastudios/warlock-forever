@@ -526,16 +526,47 @@ local function RollPetEmpty()
   for i = 1, PET_BUTTONS do petEmpty[i] = pool[i] or pool[1] end
 end
 RollPetEmpty()
+-- Icons for picks while that demon isn't out: the one remembered from when it was, else these.
+local CHOICE_ICONS = {
+  ["Torment"] = "Spell_Shadow_GatherShadows", ["Suffering"] = "Spell_Shadow_BlackPlague",
+  ["Sacrifice"] = "Spell_Shadow_SacrificialShield", ["Consume Shadows"] = "Spell_Shadow_AntiShadow",
+  ["Firebolt"] = "Spell_Fire_FireBolt", ["Fire Shield"] = "Spell_Fire_FireArmor",
+  ["Phase Shift"] = "Spell_Shadow_ImpPhaseShift", ["Blood Pact"] = "Spell_Shadow_BloodBoil",
+  ["Seduction"] = "Spell_Shadow_MindSteal", ["Lash of Pain"] = "Spell_Shadow_Curse",
+  ["Soothing Kiss"] = "Spell_Shadow_SoothingKiss", ["Lesser Invisibility"] = "Spell_Magic_LesserInvisibilty",
+  ["Spell Lock"] = "Spell_Shadow_MindRot", ["Devour Magic"] = "Spell_Nature_Purge",
+  ["Tainted Blood"] = "Spell_Shadow_LifeDrain", ["Paranoia"] = "Spell_Shadow_AuraOfDarkness",
+  PET_ACTION_ATTACK = "Ability_GhoulFrenzy", PET_ACTION_FOLLOW = "Ability_Tracking",
+  PET_ACTION_WAIT = "Spell_Nature_TimeStop", PET_MODE_PASSIVE = "Ability_Seal",
+  PET_MODE_DEFENSIVE = "Ability_Defend", PET_MODE_AGGRESSIVE = "Ability_Racial_BloodRage",
+}
+local function ChoiceIcon(choice)
+  if not choice then return nil end
+  return (db.petIcons and db.petIcons[choice]) or CHOICE_ICONS[choice]
+end
+-- Demonic Sacrifice: which demon you sacrificed, from the buff it left on you (nil if none)
+local SACRIFICE_BUFFS = { [18789] = "Imp", [18790] = "Voidwalker", [18791] = "Succubus", [18792] = "Felhunter" }
+local function SacrificedDemon()
+  local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+  if not get then return nil end
+  for id, family in pairs(SACRIFICE_BUFFS) do
+    local ok, aura = pcall(get, id)
+    if ok and aura and not Hidden(aura) then return family end
+  end
+end
 local function PetIcon(i)
   local empty = petEmpty[i] or PET_EMPTY_POOL[1]
   if petButtons[i].texture then return petButtons[i].texture end -- the demon that's out: its ability
   if not db then return empty end
   local family = UnitExists("pet") and UnitCreatureFamily("pet")
   if family and not Hidden(family) and PET_ABILITIES[family] then return empty end -- out, nothing set
-  -- no demon out: the icon of the first demon's pick (as remembered from when it was out)
+  -- No demon out. Sacrificed one (Demonic Sacrifice buff up): that demon's pick, or empty.
+  local sac = SacrificedDemon()
+  if sac then return ChoiceIcon(PetLayout(sac)[i]) or empty end
+  -- Otherwise the first pick from left to right (Voidwalker, Succubus, Felhunter, Imp).
   for _, f in ipairs(PET_FAMILIES) do
-    local choice = PetLayout(f)[i]
-    if choice and db.petIcons and db.petIcons[choice] then return db.petIcons[choice] end
+    local icon = ChoiceIcon(PetLayout(f)[i])
+    if icon then return icon end
   end
   return empty
 end
@@ -1786,6 +1817,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
     RefreshAll()
   elseif event == "UNIT_AURA" then
     if arg1 == "player" then Safe(UpdateNightfall) end -- right away: a proc should show at once
+    if arg1 == "player" and not UnitExists("pet") then QueueMacros() end -- a sacrifice changes the Pet icons
     QueueReminders()
   elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()
