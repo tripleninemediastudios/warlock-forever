@@ -397,12 +397,11 @@ end
 local function UpdateNightfall()
   if not db or not isLock then return end
   NightfallStyle()
-  local real = HasShadowTrance()
-  local proc = real or nightfall.shot -- nightfall.shot: screenshot demo (demo branch only)
-  local up = (db.nightfall or nightfall.shot) and proc
+  local proc = HasShadowTrance()
+  local up = db.nightfall and proc
   if up and not nightfall:IsShown() then
     nightfall:Show()
-    if real and db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
+    if proc and db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
       PlaySound(SOUNDKIT.UI_POWER_AURA_GENERIC, "SFX")
     end
   elseif not up and nightfall:IsShown() then
@@ -1630,10 +1629,6 @@ events:SetScript("OnEvent", function(self, event, arg1)
       if db[k] == nil then db[k] = v end
     end
     db.shardOtherBags = nil -- an option from test builds, removed before release
-    if db.shotSaved then -- reloaded during a screenshot setup: settings back
-      db.trackAttention = db.shotSaved.trackAttention
-      db.shotSaved = nil
-    end
     if db.remindPos then
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
@@ -1782,116 +1777,6 @@ end))
 ---------------------------------------------------------------------------
 local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff0000off|r" end
 
--- SCREENSHOT DEMO (branch demo/screenshots only, never released): /wlf shot 1-6 sets up each
--- screenshot, /wlf shot off puts your settings back.
--- your bar button holding one of our macros (by its #wlf tag): its tooltip, as if hovered
--- the action slots holding one of our macros (by its #wlf tag), then any visible button showing
--- one of them, whatever bar addon draws it (default bars, Bartender4 and the like)
-local function SlotsWith(tag)
-  local slots = {}
-  for slot = 1, 180 do
-    local kind, id = GetActionInfo(slot)
-    local body = kind == "macro" and id and select(3, GetMacroInfo(id))
-    if body and body:match("#wlf " .. tag .. "%s*$") then slots[slot] = true end
-  end
-  return slots
-end
-local function ButtonSlot(f)
-  local a = rawget(f, "action") or rawget(f, "_state_action")
-  if type(a) == "number" then return a end
-  if type(f.GetAction) == "function" then
-    local ok, kind, act = pcall(f.GetAction, f)
-    if ok then
-      if type(kind) == "number" then return kind end
-      if kind == "action" and type(act) == "number" then return act end
-    end
-  end
-end
-local function HoverBarButton(tags)
-  local found = 0
-  for _, tag in ipairs(tags) do
-    local slots = SlotsWith(tag)
-    if next(slots) then
-      local f = EnumerateFrames()
-      while f do
-        if not f:IsForbidden() and f:IsVisible() and f:GetScript("OnEnter") then
-          local slot = ButtonSlot(f)
-          if slot and slots[slot] then
-            f:GetScript("OnEnter")(f)
-            return true
-          end
-        end
-        f = EnumerateFrames(f)
-      end
-      found = found + 1
-    end
-  end
-  Say(found > 0 and "the button is on an action slot, but no visible bar shows it." or "no " .. table.concat(tags, "/") .. " button on any action slot.")
-  return false
-end
-local SHOTS = {
-  { msg = "settings window", fn = function() if not (panel and panel:IsShown()) then OpenSettings() end end },
-  { msg = "Nightfall alert around your character", fn = function() nightfall.shot = true; UpdateNightfall() end },
-  { msg = "tracker with every bar", fn = function() db.trackAttention = false; UpdateReminders() end },
-  { msg = "a stone button's tooltip", fn = function() local ok, r = pcall(HoverBarButton, { "stone", "healthstone", "spellstone", "firestone" }); return ok and r end },
-  { msg = "a Pet button's tooltip", fn = function() local ok, r = pcall(HoverBarButton, { "pet1", "pet2", "pet3", "pet4" }); return ok and r end },
-  { msg = "status lines in chat", fn = function() SlashCmdList.WARLOCKFOREVER("help") end },
-}
-local function ShotClear()
-  if panel and panel:IsShown() then panel:Hide() end
-  nightfall.shot = nil
-  Safe(UpdateNightfall)
-  if db.shotSaved then db.trackAttention = db.shotSaved.trackAttention end
-  Safe(UpdateReminders)
-end
-local function Shot(arg)
-  if arg == "off" or arg == "" then
-    ShotClear()
-    db.shotSaved = nil
-    return Say("screenshots: off, your settings are back.")
-  end
-  local n = tonumber(arg)
-  local d = n and SHOTS[n]
-  if not d then return Say("/wlf shot 1-" .. #SHOTS .. " sets up each screenshot; /wlf shot off puts everything back.") end
-  if not db.shotSaved then db.shotSaved = { trackAttention = db.trackAttention } end
-  ShotClear()
-  GameTooltip:Hide()
-  local ok = true
-  if d.fn then ok = d.fn() ~= false end
-  if not ok then Say("shot " .. n .. ": not on your action bars, skipped.") return false end
-  Say("shot " .. n .. ": " .. d.msg .. ". Next: /wlf shot " .. (n < #SHOTS and (n + 1) or "off"))
-end
-
--- /wlf shots: every shot by itself (sets it up, takes the screenshot, moves on), then your settings back
-local shooting
-local function ShotsAuto()
-  if shooting then return end
-  shooting = true
-  Say("taking " .. #SHOTS .. " screenshots, about 15 seconds. Don't touch the mouse.")
-  local i, taken = 0, 0
-  local function Finish()
-    GameTooltip:Hide()
-    ShotClear()
-    db.shotSaved = nil
-    shooting = nil
-    Say("screenshots done: " .. taken .. " taken. Your settings are back.")
-  end
-  local function Step()
-    i = i + 1
-    if i > #SHOTS then return Finish() end
-    if Shot(tostring(i)) == false then return Step() end
-    C_Timer.After(0.8, function()
-      Screenshot()
-      taken = taken + 1
-      C_Timer.After(1.5, function()
-        local ok, err = pcall(Step)
-        if not ok then Oops("screenshots", err) pcall(Finish) end
-      end)
-    end)
-  end
-  Step()
-end
-
 SLASH_WARLOCKFOREVER1 = "/wlf"
 SLASH_WARLOCKFOREVER2 = "/warlockforever"
 SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
@@ -1904,14 +1789,6 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     db.announce = not db.announce
     Say("Shard Trim chat message " .. OnOff(db.announce))
     if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
-  elseif msg == "shots" then
-    ShotsAuto()
-  elseif msg:match("^shot") then
-    Shot(msg:match("^shot%s*(.-)$"))
-  elseif msg == "nf" then -- DEMO ONLY (remove before release): show or hide the Nightfall alert as if it procced
-    nightfall.shot = not nightfall.shot or nil
-    Safe(UpdateNightfall)
-    Say("Nightfall test " .. OnOff(nightfall.shot) .. (db.nightfall and "" or " (the alert is turned off in /wlf)"))
   elseif msg == "" then
     OpenSettings()
   else
