@@ -1444,9 +1444,11 @@ local function BuildPanel()
     local t = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     t:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     t:SetText(label)
+    cb.label = t
     cb:SetScript("OnClick", function(self)
       db[key] = self:GetChecked() and true or false
       if after then Safe(after) end
+      if o.UpdateDeps then Safe(o.UpdateDeps) end
     end)
     if tip then
       cb:SetScript("OnEnter", function(self) Tip(self, label, tip) end)
@@ -1455,6 +1457,28 @@ local function BuildPanel()
     refreshers[#refreshers + 1] = function() cb:SetChecked(db[key]) end
     y = y - 24
     return cb
+  end
+
+  -- Sub-options gray out (and can't be clicked) while the option above them is off.
+  -- They keep their value, so turning the option back on brings them back as they were.
+  local deps = {}
+  local function DependsOn(key, widget, label)
+    if widget then deps[#deps + 1] = { key = key, w = widget, label = label or widget.label } end
+  end
+  o.UpdateDeps = function()
+    for _, d in ipairs(deps) do
+      local on = db[d.key] and true or false
+      if d.w.Enable then
+        if on then d.w:Enable() else
+          if d.w.ClearFocus then d.w:ClearFocus() end
+          d.w:Disable()
+        end
+      end
+      d.w:SetAlpha(on and 1 or 0.45)
+      if d.label and d.label.SetTextColor then
+        if on then d.label:SetTextColor(1, 1, 1) else d.label:SetTextColor(0.5, 0.5, 0.5) end
+      end
+    end
   end
 
   -- Icon you drag onto an action bar (or click, then click a bar slot).
@@ -1532,7 +1556,7 @@ local function BuildPanel()
     t:SetText(label)
     local dd = Dropdown(width, x + COL_WIDTH - width, y, options, get, set)
     y = y - 32
-    return dd
+    return dd, t
   end
   local function Gap() y = y - 10 end
 
@@ -1541,11 +1565,11 @@ local function BuildPanel()
   Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag "
     .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item, "
     .. "or any other bag unless you turn that on below.")
-  Box("Chat line when a shard is deleted", "announce", nil, 18)
-  Box("Also delete shards in my other bags", "shardOtherBags", "On a Drain Soul press with your soul bag full, also "
+  DependsOn("shardTrim", Box("Chat line when a shard is deleted", "announce", nil, 18))
+  DependsOn("shardTrim", Box("Also delete shards in my other bags", "shardOtherBags", "On a Drain Soul press with your soul bag full, also "
     .. "deletes every Soul Shard in your backpack and other carried bags (never the bank). With room in the soul "
     .. "bag they're left alone. Only Soul Shards, each one checked twice. "
-    .. "Leave it off if you keep extra shards outside the soul bag on purpose.", 18)
+    .. "Leave it off if you keep extra shards outside the soul bag on purpose.", 18))
   Hint("Tip: put Rank 1 Drain Soul from your spellbook on your bar. Same shard for much less mana, and "
     .. "Shard Trim works with every rank.")
   Gap()
@@ -1584,10 +1608,12 @@ local function BuildPanel()
     end)
     e:SetScript("OnLeave", GameTooltip_Hide)
     refreshers[#refreshers + 1] = function() e:SetText(db.summonMsg or "") ShowPlaceholder() end
+    DependsOn("summonAnnounce", e)
     y = y - 22
     local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     h:SetPoint("TOPLEFT", x + 26, y)
     h:SetText("{target} becomes their name. Empty: the default.")
+    DependsOn("summonAnnounce", h)
     y = y - 16
   end
   local col1Y = y
@@ -1597,18 +1623,21 @@ local function BuildPanel()
   Section("Nightfall alert")
   Hint("Purple proc art when Shadow Trance procs (your next Shadow Bolt is instant).")
   Box("Show the alert", "nightfall", "Like a mage's proc, in warlock purple.", nil, UpdateNightfall)
-  Box("Sound", "nightfallSound", "Play the game's proc sound with the alert.", 18)
+  DependsOn("nightfall", Box("Sound", "nightfallSound", "Play the game's proc sound with the alert.", 18))
   -- the style picker, with a live preview under it: a Noggenfogger skeleton seen from behind,
   -- with the art around it, so the real art never covers the settings
   local mini, MiniRefresh
-  DropRow("Style", 130, function()
+  local styleDD, styleLabel = DropRow("Style", 130, function()
     return { { "sides", "Both sides" }, { "top", "Across the top" }, { "both", "Sides and top" } }
   end, function() return db.nightfallStyle end, function(v)
     db.nightfallStyle = v
     Safe(UpdateNightfall)
     Safe(MiniRefresh)
   end)
+  DependsOn("nightfall", styleDD, styleLabel)
+  if not styleDD then DependsOn("nightfall", styleLabel) end
   mini = CreateFrame("Frame", nil, o)
+  DependsOn("nightfall", mini)
   mini:SetSize(COL_WIDTH, 110)
   mini:SetPoint("TOPLEFT", x, y)
   do
@@ -1669,26 +1698,30 @@ local function BuildPanel()
   y = y - 120
   Gap()
 
-  Section("Tracker")
-  Hint("Small bars on screen: red when missing, yellow when ready to use.")
-  Box("Show the tracker", "reminders", "A small stack of bars for the things you turn on under Tracker bars (right).", nil, RemindRefresh)
-  Box("Only show what needs attention", "trackAttention", "On: a bar only pops up when something is missing (red) "
-    .. "or ready to use (yellow). Off: every bar stays up, with time left on the purple ones.", 18, RemindRefresh)
-  Box("Lock in place", "remindLocked", "Unlocked: drag the tracker to move it. Every bar you turned on shows "
-    .. "while this window is open so you can place it.", 18, RemindRefresh)
   local col2Y = y
 
-  ---------------------------------------------------------------- Column 3: tracker bars
+  ---------------------------------------------------------------- Column 3: the tracker, options then its bars
   x, y = 560, -36
-  Section("Tracker bars")
+  Section("Tracker")
+  Hint("Small bars on screen: red when missing, yellow when ready to use.")
+  Box("Show the tracker", "reminders", "A small stack of bars for the bars you turn on below.", nil, RemindRefresh)
+  local attn = Box("Only show what needs attention", "trackAttention", "On: a bar only pops up when something is missing (red) "
+    .. "or ready to use (yellow). Off: every bar stays up, with time left on the purple ones.", 18, RemindRefresh)
+  DependsOn("reminders", attn)
+  local lock = Box("Lock in place", "remindLocked", "Unlocked: drag the tracker to move it. Every bar you turned on shows "
+    .. "while this window is open so you can place it.", 18, RemindRefresh)
+  DependsOn("reminders", lock)
+  Gap()
+  Hint("Bars to show:")
   for _, r in ipairs(REMINDERS) do
     local cb = Box(r.label, r.key, nil, nil, RemindRefresh)
     if r.key == "rSoulstone" then
-      Box("Who has it, and time left", "ssTracker", "After you soulstone someone, the bar shows their name and the "
+      local who = Box("Who has it, and time left", "ssTracker", "After you soulstone someone, the bar shows their name and the "
         .. "30 minutes counting down. It ends early when they use it or lose it, if they're in your group and nearby.", 18, function()
           RemindRefresh()
           if WatchSoulstone then WatchSoulstone() end -- start or stop following who has it
         end)
+      DependsOn("rSoulstone", who)
     elseif r.key == "rShards" then
       local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       t:SetPoint("TOPLEFT", x + 28, y - 4)
@@ -1699,31 +1732,17 @@ local function BuildPanel()
       e:SetAutoFocus(false)
       e:SetNumeric(true)
       e:SetMaxLetters(2)
-      -- Soul Shards bar on: the row works and shows the number. Off: grayed out, empty, can't be clicked.
-      local function Show()
-        local on = db[r.key] and true or false
-        if on then
-          e:SetText(tostring(db.shardMin or 5))
-          e:Enable()
-          t:SetTextColor(1, 1, 1)
-        else
-          e:ClearFocus()
-          e:SetText("")
-          e:Disable()
-          t:SetTextColor(0.5, 0.5, 0.5)
-        end
-        e:SetAlpha(on and 1 or 0.4)
-      end
+      -- always shows your number; grayed out and not clickable while the Soul Shards bar is off
+      local function Show() e:SetText(tostring(db.shardMin or 5)) end
       local function Save(self)
         local n = tonumber(self:GetText())
         if n == 0 then
-          -- 0 means "never warn": the Soul Shards bar goes off, the box empties (last number kept)
+          -- 0 means "never warn": the Soul Shards bar goes off, your last number is kept
           db[r.key] = false
           cb:SetChecked(false)
+          Safe(o.UpdateDeps)
         elseif n then
-          db.shardMin = n -- a number turns the bar back on
-          db[r.key] = true
-          cb:SetChecked(true)
+          db.shardMin = n
         end
         Show()
         Safe(RemindRefresh)
@@ -1731,16 +1750,13 @@ local function BuildPanel()
       e:SetScript("OnEnterPressed", function(self) Save(self) self:ClearFocus() end)
       e:SetScript("OnEditFocusLost", Save)
       e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-      cb:HookScript("OnClick", function() -- ticking starts again at 5; unticking empties and grays it
-        if db[r.key] then db.shardMin = 5 end
-        Show()
-        Safe(RemindRefresh)
-      end)
+      DependsOn(r.key, e, t)
       refreshers[#refreshers + 1] = Show
       y = y - 22
     end
   end
   local col2Y = math.min(col2Y, y)
+  refreshers[#refreshers + 1] = function() Safe(o.UpdateDeps) end
 
   -- Full width: Pet buttons. Rows = buttons (drag icon), columns = demons.
   x, y = 14, math.min(col1Y, col2Y) - 14
