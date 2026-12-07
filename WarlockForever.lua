@@ -983,6 +983,160 @@ local function Tip(owner, title, text)
   GameTooltip:Show()
 end
 
+---------------------------------------------------------------------------
+-- Tips tab: warlock tips and tricks, read-only text in the settings window.
+-- Built once with the window; a Settings | Tips switch sits in the title bar.
+---------------------------------------------------------------------------
+local TIPS = {
+  { "Lower ranks: when to use them",
+    "Your top rank does the most and gets the most from spell damage gear, so use it for damage. A lower rank is "
+    .. "worth it when the size of the spell doesn't matter, only that it lands: it costs far less mana.\n"
+    .. "Spells you learned before level 20 get less from spell damage gear, one more reason to keep damage spells at top rank." },
+  { "Rank 1 Drain Soul",
+    "- You get a Soul Shard when the target dies while you're channeling Drain Soul. The damage doesn't matter, so "
+    .. "Rank 1 gives the same shard for a fraction of the mana.\n"
+    .. "- Start it when the mob is nearly dead (about 20-25% health) so it dies mid-channel. If it lives through the channel, no shard.\n"
+    .. "- The target must give experience or honor: gray mobs give nothing.\n"
+    .. "- On WoW Forever, Drain Soul sometimes gives more than one shard. Shard Trim keeps a full soul bag from spilling.\n"
+    .. "- Pick the rank for the Drain Soul button on the Settings tab." },
+  { "Rank 1 Rain of Fire",
+    "- AoE pulls: one cheap Rank 1 cast tags everything in the circle, then switch to your top rank or Hellfire.\n"
+    .. "- PvP: damage breaks stealth. Rank 1 in a doorway, on a flag route or around a node flushes out rogues and druids for very little mana.\n"
+    .. "- It's channeled: moving stops it." },
+  { "Other cheap ranks",
+    "- Rank 1 Corruption or Curse of Agony claims a contested mob for almost no mana.\n"
+    .. "- A lower Health Funnel is cheaper when your demon only needs a little health.\n"
+    .. "- Life Tap is the exception: always use your top rank, it gives the most mana per health." },
+  { "Soul Shards",
+    "- Used by Summon Voidwalker, Succubus and Felhunter (not the Imp), Healthstone, Soulstone, Spellstone, "
+    .. "Firestone, Ritual of Summoning, Shadowburn and Soul Fire.\n"
+    .. "- Shadowburn gives the shard back if the target dies within 5 seconds (and gives experience or honor).\n"
+    .. "- Farm a stack before a dungeon: summons, a soulstone and healthstones for the group add up fast." },
+  { "Life Tap and mana",
+    "- Life Tap turns health into mana. Tap while your Voidwalker tanks or right after a fight, then eat: "
+    .. "warlocks drink far less than other casters.\n"
+    .. "- Drain Life (and Siphon Life or Dark Pact if you take them) keep you going without sitting.\n"
+    .. "- In a group, tap when the healer has mana to spare, never right before a pull." },
+  { "Leveling",
+    "- Let the Voidwalker tank while you DoT: Corruption and Curse of Agony, then Shadow Bolt or your wand.\n"
+    .. "- Several mobs? DoT each one and let them tick while you finish the first.\n"
+    .. "- Curse of Recklessness stops a mob from running away at low health (it also ignores Fear, so don't use both).\n"
+    .. "- Wand when you're low on mana: it's free damage.\n"
+    .. "- Nightfall (Affliction talent): Corruption and Drain Life can proc Shadow Trance, an instant Shadow Bolt. "
+    .. "The Nightfall alert on the Settings tab shows it." },
+  { "Your demons",
+    "- Imp: Blood Pact (more stamina for the party) and Fire Shield on the tank. Great in groups.\n"
+    .. "- Voidwalker: your leveling tank. Sacrifice (once learned) trades it for a big damage shield in an emergency.\n"
+    .. "- Succubus: Seduction holds a humanoid out of the fight, in dungeons and PvP.\n"
+    .. "- Felhunter: Spell Lock interrupts casters and Devour Magic removes magic. The usual PvP pick.\n"
+    .. "- Fel Domination (Demonology) makes your next summon much faster: the summon buttons cast it first." },
+  { "Dungeons and groups",
+    "- Soulstone the healer before big pulls, and recast every 30 minutes.\n"
+    .. "- Make Healthstones for the group. They don't share the potion cooldown, so you can use both.\n"
+    .. "- Banish takes a demon or elemental out of the fight; Enslave Demon turns a demon to your side for a while.\n"
+    .. "- Ritual of Summoning: the person must be in your group, and two other members click the portal.\n"
+    .. "- With more than one warlock, agree who keeps up which curse on bosses (Elements, Shadow, Recklessness)." },
+  { "PvP",
+    "- Fear, Howl of Terror and Death Coil are your escapes; Death Coil heals you too.\n"
+    .. "- Curse of Tongues slows a caster's casting; Curse of Exhaustion (talent) slows a runner.\n"
+    .. "- Shadow Ward soaks shadow damage: put it up against shadow priests and other warlocks." },
+  { "Handy extras",
+    "- Unending Breath lets you (or a friend) breathe underwater; Detect Invisibility spots invisible enemies.\n"
+    .. "- Eye of Kilrogg scouts ahead without moving you.\n"
+    .. "- The stone buttons on the Settings tab use the stone you have, or make your best rank when you have none." },
+}
+
+local function BuildTips(o, title)
+  local page = CreateFrame("Frame", nil, o)
+  page:SetPoint("TOPLEFT", 0, -26)
+  page:SetPoint("BOTTOMRIGHT")
+  page:SetFrameLevel(o:GetFrameLevel() + 60) -- above every settings control and the Nightfall preview
+  page:EnableMouse(true) -- clicks never reach the settings underneath
+  page:Hide()
+  local pbg = page:CreateTexture(nil, "BACKGROUND")
+  pbg:SetAllPoints()
+  pbg:SetColorTexture(0.06, 0.06, 0.07, 1)
+
+  local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 14, -10)
+  scroll:SetPoint("BOTTOMRIGHT", -30, 10)
+  local child = CreateFrame("Frame", nil, scroll)
+  local W = o:GetWidth() - 44
+  child:SetSize(W, 10)
+  scroll:SetScrollChild(child)
+
+  -- two columns: each tip goes under whichever column is shorter
+  local colW, gap = (W - 24) / 2, 24
+  local parts = {}
+  for _, tip in ipairs(TIPS) do
+    local h = child:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    h:SetText(tip[1])
+    local line = child:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(0.58, 0.40, 0.85, 0.55)
+    line:SetSize(colW, 1)
+    if PixelUtil then PixelUtil.SetHeight(line, 1) end
+    local b = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b:SetWidth(colW)
+    b:SetJustifyH("LEFT")
+    b:SetSpacing(2)
+    b:SetText(tip[2])
+    parts[#parts + 1] = { h, line, b }
+  end
+  local foot = child:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  foot:SetWidth(W)
+  foot:SetJustifyH("LEFT")
+  foot:SetText("General Classic warlock tips: a few things may play a little differently on WoW Forever.")
+  -- placed when the tab opens: text heights are only right once the window is on screen
+  local function Layout()
+    local colY = { 0, 0 }
+    for _, p in ipairs(parts) do
+      local c = colY[1] <= colY[2] and 1 or 2
+      local cx = (c - 1) * (colW + gap)
+      p[1]:ClearAllPoints(); p[1]:SetPoint("TOPLEFT", cx, colY[c])
+      p[2]:ClearAllPoints(); p[2]:SetPoint("TOPLEFT", cx, colY[c] - 16)
+      p[3]:ClearAllPoints(); p[3]:SetPoint("TOPLEFT", cx, colY[c] - 22)
+      colY[c] = colY[c] - 22 - p[3]:GetStringHeight() - 18
+    end
+    local low = math.min(colY[1], colY[2])
+    foot:ClearAllPoints(); foot:SetPoint("TOPLEFT", 0, low)
+    child:SetHeight(-low + 24)
+  end
+  page:SetScript("OnShow", function() Safe(Layout) end)
+
+  -- Settings | Tips switch in the title bar
+  title:SetText("Warlock Forever")
+  local tabs = {}
+  local function Pick(which)
+    page:SetShown(which == "tips")
+    for k, t in pairs(tabs) do
+      if k == which then t.text:SetTextColor(1, 0.82, 0) t.line:Show()
+      else t.text:SetTextColor(0.6, 0.6, 0.6) t.line:Hide() end
+    end
+  end
+  local prev = title
+  for _, k in ipairs({ "settings", "tips" }) do
+    local t = CreateFrame("Button", nil, o)
+    t:SetFrameLevel(o:GetFrameLevel() + 61)
+    t.text = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    t.text:SetPoint("CENTER")
+    t.text:SetText(k == "settings" and "Settings" or "Tips")
+    t:SetSize(t.text:GetStringWidth() + 16, 22)
+    t:SetPoint("LEFT", prev, "RIGHT", prev == title and 18 or 4, 0)
+    t.line = t:CreateTexture(nil, "ARTWORK")
+    t.line:SetColorTexture(0.58, 0.40, 0.85, 0.9)
+    t.line:SetPoint("BOTTOMLEFT", 4, -2)
+    t.line:SetPoint("BOTTOMRIGHT", -4, -2)
+    t.line:SetHeight(2)
+    t:SetScript("OnClick", function() Pick(k) end)
+    t:SetScript("OnEnter", function(self) if not self.line:IsShown() then self.text:SetTextColor(1, 1, 1) end end)
+    t:SetScript("OnLeave", function() Pick(page:IsShown() and "tips" or "settings") end)
+    tabs[k] = t
+    prev = t
+  end
+  Pick("settings")
+  o:HookScript("OnShow", function() Pick("settings") end) -- opens on Settings every time
+end
+
 local function BuildPanel()
   local o = CreateFrame("Frame", "WarlockForeverOptions", UIParent)
   panel = o
@@ -1426,6 +1580,7 @@ local function BuildPanel()
     remind.preview = false
     Safe(UpdateReminders)
   end)
+  Safe(BuildTips, o, title) -- after OnShow is set: it hooks it
   GuardScripts(o, "settings", true) -- every button and box in the window, errors stay quiet
 end
 

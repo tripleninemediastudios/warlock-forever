@@ -41,6 +41,10 @@ When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purp
 
 On by default (can be turned off): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
 
+### Tips tab
+
+A second tab in the settings with warlock tips and tricks: when Rank 1 Drain Soul and Rank 1 Rain of Fire are worth it, Soul Shards, Life Tap, leveling, your demons, dungeons and PvP.
+
 ### Commands
 
 - `/wlf`: open the settings
