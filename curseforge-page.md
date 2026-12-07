@@ -27,9 +27,27 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 
 ### Tracker
 
-A small stack of bars, shown only when something needs your attention: red when it's missing, yellow when it's ready to use. Untick "Only show what needs attention" to keep every bar up with its time left. Drag it where you like, then lock it.
+A small stack of bars that shows up only when something needs you:
 
-Bars: Demon Armor, your demon, Soul Link, weapon stone (once you can make one), Soulstone (who has it and the time left, optional and off by default; ends early when they use or lose it, if they're in your group and nearby. It turns red with "Make one" or "Not used" when yours is off cooldown and not on you), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Each one can be turned off.
+- **Red:** missing
+- **Yellow:** ready to use
+- **Purple:** up, with the time left
+
+Untick **Only show what needs attention** to keep every bar up. Drag the stack where you like, then lock it.
+
+| Bar | What it tells you |
+|---|---|
+| **Demon Armor** | Missing, or the time left (Demon Skin until you learn Demon Armor) |
+| **Demon** | No demon out (quiet while you're mounted or have sacrificed your demon) |
+| **Soul Link** | Missing while your demon is out (with the Soul Link talent) |
+| **Weapon stone** | No Firestone or Spellstone on your main-hand weapon (once you can make one) |
+| **Soulstone** | Red **Make one** or **Not used** when yours is off cooldown and not on you. Optional timer, off by default: who has it and the time left, ending early when they use or lose it (if they're in your group and nearby) |
+| **Healthstone** | None in your bags |
+| **Soul Shards** | Fewer than a number you choose |
+| **Infernal Stones** | How many you carry (off by default) |
+| **Demonic Figurines** | How many you carry (off by default) |
+
+Each bar can be turned off. A bar stays hidden until you've learned the spell or talent it's for.
 
 ### Nightfall alert
 
