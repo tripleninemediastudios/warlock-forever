@@ -29,7 +29,8 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = true, healthstone = true, spellstone = true,
   firestone = true, nightfall = true, nightfallSound = true, shardMin = 5, felDom = true, summonSoulLink = true,
-  ssTracker = true, summonAnnounce = false, shardRoom = 2 }
+  ssTracker = true, summonAnnounce = false, shardRoom = 2,
+  shardOtherBags = false }
 local db
 
 local function Say(msg)
@@ -103,14 +104,19 @@ local function IsSoulBag(bag)
 end
 
 -- The only place anything is deleted. Every guard must pass, or nothing happens:
---  1. the bag is one of your equipped bags (never the backpack or the bank),
---  2. the game says it is a soul bag,
---  3. the item in that slot is a Soul Shard,
---  4. after picking it up, the item on the cursor is still a Soul Shard.
+--  1. the bag is one you carry: an equipped bag, or the backpack only when you turned on
+--     "other bags" (never the bank),
+--  2. the game says it is a soul bag (unless you turned on "other bags"),
+--  3. nothing is on your cursor,
+--  4. the item in that slot is a Soul Shard,
+--  5. after picking it up, the item on the cursor is still a Soul Shard.
 -- If any check fails after the pickup, the item is put straight back.
-local function DeleteShardAt(bag, slot)
-  if type(bag) ~= "number" or bag < FIRST_BAG or bag > LAST_BAG then return false end
-  if not IsSoulBag(bag) then return false end
+local BACKPACK = 0
+local function DeleteShardAt(bag, slot, anyBag)
+  if type(bag) ~= "number" or type(slot) ~= "number" then return false end
+  local first = anyBag and BACKPACK or FIRST_BAG
+  if bag < first or bag > LAST_BAG then return false end
+  if not anyBag and not IsSoulBag(bag) then return false end
   local id = C.GetContainerItemID(bag, slot)
   if Hidden(id) or id ~= SHARD_ID then return false end
   if GetCursorInfo() then return false end -- never delete something you are holding
@@ -140,19 +146,37 @@ local function TrimShards()
       end
     end
   end
+  if #soulBags == 0 then return end -- no soul bag: never delete anything
   local need = math.max(1, math.min(3, tonumber(db.shardRoom) or 2)) - free
-  if need <= 0 or #soulBags == 0 then return end -- there is room: nothing to do
-  local deleted = 0
-  for _, bag in ipairs(soulBags) do
-    for slot = C.GetContainerNumSlots(bag), 1, -1 do -- from the last slot back
+  local deleted, spilled = 0, 0
+  if need > 0 then
+    for _, bag in ipairs(soulBags) do
+      for slot = C.GetContainerNumSlots(bag), 1, -1 do -- from the last slot back
+        if deleted >= need then break end
+        if DeleteShardAt(bag, slot) then deleted = deleted + 1 end
+      end
       if deleted >= need then break end
-      if DeleteShardAt(bag, slot) then deleted = deleted + 1 end
     end
-    if deleted >= need then break end
   end
-  if deleted > 0 and db.announce then
-    Say("soul bag nearly full, deleted " .. deleted .. (deleted == 1 and " Soul Shard" or " Soul Shards")
-      .. " to keep room for the next.")
+  -- Optional (off unless you turn it on): Soul Shards that spilled into your other bags
+  -- (backpack and non-soul bags you carry, never the bank) are deleted too.
+  if db.shardOtherBags then
+    for bag = BACKPACK, LAST_BAG do
+      if C.GetContainerNumSlots(bag) > 0 and not IsSoulBag(bag) then
+        for slot = 1, C.GetContainerNumSlots(bag) do
+          if DeleteShardAt(bag, slot, true) then spilled = spilled + 1 end
+        end
+      end
+    end
+  end
+  if db.announce then
+    if deleted > 0 then
+      Say("soul bag nearly full, deleted " .. deleted .. (deleted == 1 and " Soul Shard" or " Soul Shards")
+        .. " to keep room for the next.")
+    end
+    if spilled > 0 then
+      Say("deleted " .. spilled .. (spilled == 1 and " Soul Shard" or " Soul Shards") .. " from your other bags.")
+    end
   end
 end
 
@@ -1080,6 +1104,9 @@ local function BuildPanel()
   DropRow("Keep free in soul bag", 130, function()
     return { { 1, "1 slot" }, { 2, "2 slots" }, { 3, "3 slots" } }
   end, function() return db.shardRoom end, function(v) db.shardRoom = v end)
+  Box("Also delete shards in my other bags", "shardOtherBags", "On a Drain Soul press, also deletes every Soul Shard "
+    .. "in your backpack and other carried bags (never the bank). Only Soul Shards, each one checked twice. "
+    .. "Leave it off if you keep extra shards outside the soul bag on purpose.", 18)
   DropRow("Drain Soul rank", 130, function()
     return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest" } }
   end, function() return db.drainRank end, function(v)
