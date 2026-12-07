@@ -414,11 +414,12 @@ end
 local function UpdateNightfall()
   if not db then return end
   NightfallStyle()
-  local proc = HasShadowTrance()
-  local up = db.nightfall and proc
+  local real = HasShadowTrance()
+  local proc = real or nightfall.shot -- nightfall.shot: screenshot demo (demo branch only)
+  local up = (db.nightfall or nightfall.shot) and proc
   if up and not nightfall:IsShown() then
     nightfall:Show()
-    if proc and db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
+    if real and db.nightfallSound and SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then
       PlaySound(SOUNDKIT.UI_POWER_AURA_GENERIC, "SFX")
     end
   elseif not up and nightfall:IsShown() then
@@ -1625,6 +1626,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
     for k, v in pairs(defaults) do
       if db[k] == nil then db[k] = v end
     end
+    if db.shotSaved then -- reloaded during a screenshot setup: settings back
+      db.trackAttention = db.shotSaved.trackAttention
+      db.shotSaved = nil
+    end
     if db.remindPos then
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
@@ -1765,6 +1770,38 @@ end))
 ---------------------------------------------------------------------------
 local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff0000off|r" end
 
+-- SCREENSHOT DEMO (branch demo/screenshots only, never released): /wlf shot 1-6 sets up each
+-- screenshot, /wlf shot off puts your settings back.
+local SHOTS = {
+  { msg = "settings window", fn = function() if not (panel and panel:IsShown()) then OpenSettings() end end },
+  { msg = "Nightfall alert around your character", fn = function() nightfall.shot = true; UpdateNightfall() end },
+  { msg = "tracker with every bar", fn = function() db.trackAttention = false; UpdateReminders() end },
+  { msg = "hover a stone button on your bar, then press Print Screen" },
+  { msg = "hover a Pet button on your bar, then press Print Screen" },
+  { msg = "status lines in chat", fn = function() SlashCmdList.WARLOCKFOREVER("help") end },
+}
+local function ShotClear()
+  if panel and panel:IsShown() then panel:Hide() end
+  nightfall.shot = nil
+  Safe(UpdateNightfall)
+  if db.shotSaved then db.trackAttention = db.shotSaved.trackAttention end
+  Safe(UpdateReminders)
+end
+local function Shot(arg)
+  if arg == "off" or arg == "" then
+    ShotClear()
+    db.shotSaved = nil
+    return Say("screenshots: off, your settings are back.")
+  end
+  local n = tonumber(arg)
+  local d = n and SHOTS[n]
+  if not d then return Say("/wlf shot 1-" .. #SHOTS .. " sets up each screenshot; /wlf shot off puts everything back.") end
+  if not db.shotSaved then db.shotSaved = { trackAttention = db.trackAttention } end
+  ShotClear()
+  if d.fn then d.fn() end
+  Say("shot " .. n .. ": " .. d.msg .. ". Next: /wlf shot " .. (n < #SHOTS and (n + 1) or "off"))
+end
+
 SLASH_WARLOCKFOREVER1 = "/wlf"
 SLASH_WARLOCKFOREVER2 = "/warlockforever"
 SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
@@ -1777,6 +1814,8 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     db.announce = not db.announce
     Say("Shard Trim chat message " .. OnOff(db.announce))
     if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
+  elseif msg:match("^shot") then
+    Shot(msg:match("^shot%s*(.-)$"))
   elseif msg == "" then
     OpenSettings()
   else
