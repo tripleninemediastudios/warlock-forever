@@ -4,6 +4,7 @@ ignore:
   - README.md
   - dev-install.cmd
   - curseforge-page.md
+  - art
   - Bindings.xml
 
 manual-changelog:

@@ -15,3 +15,6 @@ First release.
 - Summon announce (off by default): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
 - Settings window in the style of Simple Session Tracker; every feature can be turned off.
 - Quiet error handling: no popups, at most a few short chat lines, details saved for bug reports.
+- Restore defaults button in the settings.
+- Spell names come from the game, so the Drain Soul, summon and stone buttons work in any client language (Pet buttons: English client for now).
+- Settings fit any screen size or UI scale.
