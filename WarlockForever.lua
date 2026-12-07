@@ -230,7 +230,7 @@ local SOULSTONES = { -- best first: { item ID, Create Soulstone spell ID }
   { 5232, 693 },    -- Minor
 }
 local stone = CreateFrame("Button", "WarlockForeverSoulstone", UIParent, "SecureActionButtonTemplate")
-stone:RegisterForClicks("AnyDown")
+stone:RegisterForClicks("AnyDown", "AnyUp") -- like the Pet buttons: a macro /click is an up-click
 
 local function UpdateSoulstone()
   if InCombatLockdown() then return end
@@ -269,7 +269,7 @@ local STONE_BUTTONS = {
 }
 for _, s in ipairs(STONE_BUTTONS) do
   s.button = CreateFrame("Button", s.name, UIParent, "SecureActionButtonTemplate")
-  s.button:RegisterForClicks("AnyDown")
+  s.button:RegisterForClicks("AnyDown", "AnyUp") -- a macro /click is an up-click
 end
 
 local function UpdateStoneButton(s)
