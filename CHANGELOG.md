@@ -12,6 +12,7 @@ First release.
 - Nightfall alert: the game's purple proc art when Shadow Trance procs, at both sides of your character, in one band across the top, or both; optional sound.
 - Summon announce (on by default, can be turned off): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
 - Settings window in the style of Simple Session Tracker; every feature can be turned off, and the options under it gray out while it is.
+- Warlocks only: on any other class it stays idle, and the settings window says so.
 - Quiet error handling: no popups, at most a few short chat lines, details saved for bug reports.
 - Restore defaults button in the settings.
 - Spell names come from the game, so the stone buttons work in any client language (Pet buttons: English client for now).

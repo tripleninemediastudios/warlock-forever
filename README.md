@@ -12,6 +12,8 @@ A small World of Warcraft addon with helpers for warlocks, made for WoW Forever 
 - **Pet 1-4:** in the settings window, each row is one Pet button (drag its icon onto your action bar) with a drop-down per demon (Voidwalker, Succubus, Felhunter, Imp) to pick its ability or pet command (Pet 1 starts as each demon's key ability: Sacrifice, Seduction, Spell Lock, Fire Shield; Pet 2 its second; Pet 3 and 4 empty). The button uses the ability for the demon you have out.
 - **Tracker:** a small stack of bars like Simple Session Tracker's timer bars, one per thing you turn on: Demon Armor, demon out, Soul Link, weapon stone, Soulstone (optional, off by default: who has it and time left), Healthstone, Soul Shards (red below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Purple with time left when up, yellow when ready to use, red when missing. Only what needs attention shows by default. Drag to move, lock in settings.
 
+On any other class the addon does nothing, and the settings window says so.
+
 ## Drag to your bar
 The settings window (`/wlf`) has icons for every button: the stones and Pet 1-4. Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro with a blank name (so no text shows on the button), found again by its hidden last line `#wlf <key>`. Icons follow what the button will do.
 

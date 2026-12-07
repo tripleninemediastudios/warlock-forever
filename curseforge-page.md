@@ -58,6 +58,10 @@ Works on its own, with no other addons needed. It reacts to game events instead 
 
 Every action happens from your own key press, one action per press, as Blizzard's add-on policy requires. The addon never casts anything on its own.
 
+### Warlocks only
+
+On any other class Warlock Forever does nothing at all, and its settings window shows a short notice.
+
 ### Language
 
 Spell names come from your game, so the stone buttons work in any client language. The Pet buttons currently need an English game client.
