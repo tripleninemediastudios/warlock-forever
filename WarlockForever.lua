@@ -904,9 +904,17 @@ local function LocalName(id, fallback)
   return name
 end
 
+-- A stone macro clicks its secure button twice: once as a key-down, once as a key-up.
+-- The game's "cast on key down" setting (ActionButtonUseKeyDown, on by default) makes a
+-- secure button act on only one of the two, so exactly one press goes through either way.
+-- (A plain /click is a key-up only, which the button ignores when the setting is on.)
+local function ClickBody(name)
+  return "/click " .. name .. " LeftButton 1\n/click " .. name .. " LeftButton"
+end
+
 local ACTIONS = {
   { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
-    body = "/click WarlockForeverSoulstone",
+    body = ClickBody("WarlockForeverSoulstone"),
     icon = function()
       local t = stone:GetAttribute("type")
       if t == "item" then return GetItemIcon(tonumber((stone:GetAttribute("item") or ""):match("%d+"))) end
@@ -918,7 +926,7 @@ local ACTIONS = {
 local STONE_ACTIONS = {}
 for _, s in ipairs(STONE_BUTTONS) do
   local fallback = s.ranks[#s.ranks][2]
-  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label, body = "/click " .. s.name,
+  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label, body = ClickBody(s.name),
     icon = function() return s.icon or GetItemIcon(fallback) end }
   ACTIONS[#ACTIONS + 1] = a
   STONE_ACTIONS[#STONE_ACTIONS + 1] = a
