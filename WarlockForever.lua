@@ -4,10 +4,12 @@
 --
 -- 1. Shard Trim: when you cast Drain Soul (any rank) from an action bar and your soul
 --    bag is full, deletes the Soul Shard in the soul bag's last slot in that same press,
---    so the new shard has room. Never touches your other bags.
--- 2. Soulstone: one button that uses your soulstone, or creates one if you have none.
+--    so the new shard has room. Other bags only if you turn that on (never the bank).
+-- 2. Stone buttons (Soulstone, Healthstone, Spellstone, Firestone): use the one you have,
+--    or create one when you have none.
 -- 3. Pet 1-4: drag-to-bar macros whose ability you choose per demon.
--- 4. Reminders for missing buffs and stones (each one optional).
+-- 4. Tracker bars for missing buffs and stones, Nightfall alert, summon announce
+--    (each one optional).
 
 local ADDON = ...
 local SHARD_ID = 6265
@@ -425,8 +427,8 @@ local function UpdateNightfall()
 end
 
 ---------------------------------------------------------------------------
--- 3. Pet 1-4: you pick what each one does for each demon
--- (Settings > Warlock Forever > Pet Bar); it switches with the demon you have out.
+-- 3. Pet 1-4: you pick what each one does for each demon (/wlf, "Buttons for your bar");
+-- it switches with the demon you have out.
 ---------------------------------------------------------------------------
 local PET_FAMILIES = { "Voidwalker", "Succubus", "Felhunter", "Imp" } -- the order of the columns in settings
 local PET_ABILITIES = {
@@ -1396,7 +1398,7 @@ local function BuildPanel()
   x, y = 560, -36
   Section("Tracker")
   Hint("Small bars on screen: red when missing, yellow when ready to use.")
-  Box("Show the tracker", "reminders", "A small stack of bars for the bars you turn on below.", nil, RemindRefresh)
+  Box("Show the tracker", "reminders", "A small stack of bars on screen, one for each bar you turn on below.", nil, RemindRefresh)
   local attn = Box("Only show what needs attention", "trackAttention", "On: a bar only pops up when something is missing (red) "
     .. "or ready to use (yellow). Off: every bar stays up, with time left on the purple ones.", 18, RemindRefresh)
   DependsOn("reminders", attn)
@@ -1522,6 +1524,7 @@ local function BuildPanel()
     Safe(UpdateMacroIcons)
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
+    if WatchSoulstone then Safe(WatchSoulstone) end -- "Who has it" is off again: stop following
     Say("settings restored to their defaults.")
   end)
   restore:SetScript("OnEnter", function(self)
@@ -1532,6 +1535,8 @@ local function BuildPanel()
   y = y - 34
 
   o:SetHeight(-y)
+  -- a change made outside the window (/wlf trim, /wlf quiet) shows at once if it's open
+  o.Refresh = function() for _, f in ipairs(refreshers) do Safe(f) end end
   -- Any screen size or UI scale: when the window is taller or wider than the screen,
   -- it shrinks to fit (never grows past its normal size).
   o.Fit = function()
@@ -1767,9 +1772,11 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
   if msg == "trim" then
     db.shardTrim = not db.shardTrim
     Say("Shard Trim " .. OnOff(db.shardTrim))
+    if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
   elseif msg == "quiet" then
     db.announce = not db.announce
     Say("Shard Trim chat message " .. OnOff(db.announce))
+    if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
   elseif msg == "" then
     OpenSettings()
   else
