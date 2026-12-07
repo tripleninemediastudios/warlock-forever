@@ -1068,6 +1068,325 @@ local function Tip(owner, title, text)
   GameTooltip:Show()
 end
 
+---------------------------------------------------------------------------
+-- Tips tab: warlock tips and tricks, read-only text in the settings window.
+-- Built once with the window; a Settings | Tips switch sits in the title bar.
+---------------------------------------------------------------------------
+-- One topic at a time: a list of topics on the left, the chosen one on the right.
+-- Each tip is a bullet: a short gold key phrase, then the why.
+local function SpellIcon(id) return function() return GetSpellTexture(id) end end
+local function ItemIcon(id) return function() return GetItemIcon(id) end end
+local TIPS = {
+  { cat = "Spell ranks", title = "Lower ranks", icon = SpellIcon(172),
+    intro = "Top rank for damage. A lower rank when the spell only needs to land.",
+    bullets = {
+      { "Top rank for damage.", "It hits hardest and gets the most from spell damage gear." },
+      { "Lower rank to save mana.", "When the size of the spell doesn't matter, only that it lands, a low rank costs a fraction of the mana." },
+      { "The level 20 rule.", "Spells you learned before level 20 get less from spell damage gear." },
+      { "Claim a mob cheaply.", "Rank 1 Corruption or Curse of Agony tags a contested mob for almost no mana." },
+      { "Small pet heals.", "A lower Health Funnel is cheaper when your demon only needs a little health." },
+      { "Not Life Tap.", "Use your top rank: lower ranks only give less mana per cast, so you tap more often." },
+    } },
+  { cat = "Spell ranks", title = "Rank 1 Drain Soul", icon = SpellIcon(1120),
+    intro = "The cheapest way to farm Soul Shards.",
+    bullets = {
+      { "Same shard, less mana.", "You get a shard when the target dies while you channel. The damage doesn't matter, so Rank 1 is enough." },
+      { "Time it.", "Start it at about 20-25% health so the mob dies mid-channel. If it lives through the channel, no shard." },
+      { "Gray mobs don't count.", "The target must give experience or honor." },
+      { "Bonus shards.", "On WoW Forever, Drain Soul sometimes gives more than one. Shard Trim keeps a full soul bag from spilling." },
+      { "Put it on your bar.", "Drag Rank 1 from your spellbook onto an action bar. Shard Trim works with every rank." },
+    } },
+  { cat = "Spell ranks", title = "Rank 1 Rain of Fire", icon = SpellIcon(5740),
+    intro = "Cheap area damage for when the size doesn't matter.",
+    bullets = {
+      { "Tag a pack.", "One Rank 1 cast tags everything in the circle; then switch to your top rank or Hellfire." },
+      { "Flush out stealth.", "Damage breaks stealth. Rank 1 in a doorway, on a flag route or at a node reveals rogues and druids." },
+      { "Stand still.", "It's channeled: moving stops it." },
+    } },
+  { cat = "Shards & mana", title = "Soul Shards", icon = ItemIcon(6265),
+    intro = "Keep a stack ready before you need it.",
+    bullets = {
+      { "What uses them.", "Summon Voidwalker, Succubus and Felhunter (not the Imp), every stone, Ritual of Summoning, Shadowburn and Soul Fire." },
+      { "Shadowburn refund.", "It gives the shard back if the target dies within 5 seconds (and gives experience or honor)." },
+      { "Before a dungeon.", "Summons, a soulstone and healthstones for the group add up fast: farm a stack first." },
+    } },
+  { cat = "Shards & mana", title = "Life Tap & mana", icon = SpellIcon(1454),
+    intro = "Your health comes back on its own, so treat it as mana.",
+    bullets = {
+      { "Never sit at full health without full mana.", "Life Tap it. Health regen is really mana regen." },
+      { "Tap at the right time.", "While your Voidwalker tanks or right after a fight, then eat. Warlocks drink far less than other casters." },
+      { "Drain to keep going.", "Drain Life (and Siphon Life or Dark Pact if you take them) keep you from sitting." },
+      { "In a group.", "Tap when the healer has mana to spare, never right before a pull." },
+    } },
+  { cat = "How to play", title = "Leveling", icon = SpellIcon(686),
+    intro = "Let your demon and your DoTs do the work.",
+    bullets = {
+      { "Voidwalker tanks, you DoT.", "Corruption and Curse of Agony, then Shadow Bolt or your wand." },
+      { "Several mobs?", "DoT each one and let them tick while you finish the first." },
+      { "Stop runners.", "Curse of Recklessness keeps a mob from fleeing at low health. It also ignores Fear, so don't use both." },
+      { "Wand when low.", "Free damage while your mana comes back." },
+      { "Nightfall.", "This Affliction talent lets Corruption and Drain Life proc an instant Shadow Bolt. The Nightfall alert shows it." },
+    } },
+  { cat = "How to play", title = "Your demons", icon = SpellIcon(697),
+    intro = "Pick the demon for the job.",
+    bullets = {
+      { "Imp.", "Blood Pact (more stamina for the party) and Fire Shield on the tank. Great in groups." },
+      { "Voidwalker.", "Your leveling tank. Sacrifice (once learned) trades it for a big damage shield in an emergency." },
+      { "Succubus.", "Seduction holds a humanoid out of the fight, in dungeons and PvP." },
+      { "Felhunter.", "Spell Lock interrupts casters and Devour Magic removes magic. The usual PvP pick." },
+      { "Fel Domination.", "This Demonology talent makes your next summon much faster. Handy when your demon dies mid-fight." },
+    } },
+  { cat = "How to play", title = "Dungeons & groups", icon = ItemIcon(5232),
+    intro = "Small jobs that make the whole run smoother.",
+    bullets = {
+      { "Soulstone the healer.", "Before big pulls, and recast every 30 minutes." },
+      { "Healthstones for everyone.", "They don't share the potion cooldown, so players can use both." },
+      { "Take one out.", "Banish holds a demon or elemental; Enslave Demon turns a demon to your side for a while." },
+      { "Summoning.", "The person must be in your group, and two other members click the portal." },
+      { "Share the curses.", "With more than one warlock, agree who keeps up Elements, Shadow and Recklessness on bosses." },
+    } },
+  { cat = "How to play", title = "PvP", icon = SpellIcon(5782),
+    intro = "Control the fight and keep your distance.",
+    bullets = {
+      { "Your escapes.", "Fear, Howl of Terror and Death Coil. Death Coil heals you too." },
+      { "Curses that matter.", "Curse of Tongues slows a caster's casting; Curse of Exhaustion (talent) slows a runner." },
+      { "Shadow Ward.", "Soaks shadow damage: put it up against shadow priests and other warlocks." },
+      { "Find stealthers.", "Rank 1 Rain of Fire breaks stealth in an area for very little mana." },
+    } },
+  { cat = "Extras", title = "Handy extras", icon = SpellIcon(5697),
+    intro = "Utility spells that are easy to forget.",
+    bullets = {
+      { "Unending Breath.", "Breathe underwater, for you or a friend." },
+      { "Detect Invisibility.", "Spots invisible enemies." },
+      { "Eye of Kilrogg.", "Scout ahead without moving." },
+      { "Stone buttons.", "On the Settings tab they use the stone you have, or make your best rank when you have none." },
+    } },
+}
+
+local function BuildTips(o, title)
+  local page = CreateFrame("Frame", nil, o)
+  page:SetPoint("TOPLEFT", 0, -26)
+  page:SetPoint("BOTTOMRIGHT")
+  page:SetFrameLevel(o:GetFrameLevel() + 60) -- above every settings control and the Nightfall preview
+  page:EnableMouse(true) -- clicks never reach the settings underneath
+  page:Hide()
+  local pbg = page:CreateTexture(nil, "BACKGROUND")
+  pbg:SetAllPoints()
+  pbg:SetColorTexture(0.06, 0.06, 0.07, 1)
+
+  -- left: the list of topics on a slightly lighter panel
+  local NAV_W = 200
+  local nav = CreateFrame("Frame", nil, page)
+  nav:SetPoint("TOPLEFT", 0, 0)
+  nav:SetPoint("BOTTOMLEFT", 0, 0)
+  nav:SetWidth(NAV_W)
+  local nbg = nav:CreateTexture(nil, "BACKGROUND")
+  nbg:SetAllPoints()
+  nbg:SetColorTexture(0.10, 0.09, 0.12, 1)
+  local navHead = nav:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  navHead:SetPoint("TOPLEFT", 14, -14)
+  navHead:SetText("Warlock Tips & Tricks")
+  local foot = nav:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  foot:SetPoint("BOTTOMLEFT", 14, 12)
+  foot:SetWidth(NAV_W - 28)
+  foot:SetJustifyH("LEFT")
+  foot:SetText("General Classic warlock tips. A few may play a little differently on WoW Forever.")
+
+  -- right: the chosen topic, scrolls if the window is small
+  local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", NAV_W + 24, -16)
+  scroll:SetPoint("BOTTOMRIGHT", -32, 14)
+  local child = CreateFrame("Frame", nil, scroll)
+  local CW = o:GetWidth() - NAV_W - 24 - 40
+  child:SetSize(CW, 10)
+  scroll:SetScrollChild(child)
+
+  local icon = child:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(36, 36)
+  icon:SetPoint("TOPLEFT", 0, 0)
+  icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  local head = child:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  head:SetPoint("TOPLEFT", icon, "TOPRIGHT", 12, -1)
+  local intro = child:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  intro:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -5)
+  intro:SetWidth(CW - 48)
+  intro:SetJustifyH("LEFT")
+  intro:SetTextColor(0.75, 0.75, 0.78)
+  local line = child:CreateTexture(nil, "ARTWORK")
+  line:SetColorTexture(0.58, 0.40, 0.85, 0.55)
+  line:SetSize(CW, 1)
+  if PixelUtil then PixelUtil.SetHeight(line, 1) end
+  line:SetPoint("TOPLEFT", 0, -50)
+
+  local rows = {} -- reused for every topic: a purple dot and one wrapped line of text
+  local function Row(i)
+    if rows[i] then return rows[i] end
+    local dot = child:CreateTexture(nil, "ARTWORK")
+    dot:SetSize(6, 6)
+    dot:SetColorTexture(0.70, 0.50, 0.95, 1)
+    local t = child:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    t:SetWidth(CW - 22)
+    t:SetJustifyH("LEFT")
+    t:SetSpacing(3)
+    rows[i] = { dot = dot, text = t }
+    return rows[i]
+  end
+
+  -- rows: one bullet per line of the list, the key phrase in gold, an optional gray topic name after it
+  local function Lay(list)
+    local y = -64
+    for i, b in ipairs(list) do
+      local r = Row(i)
+      r.text:SetText("|cffffd100" .. b[1] .. "|r  " .. b[2] .. (b[3] and ("  |cff8a8a8a(" .. b[3] .. ")|r") or ""))
+      r.text:ClearAllPoints(); r.text:SetPoint("TOPLEFT", 22, y)
+      r.dot:ClearAllPoints(); r.dot:SetPoint("TOPLEFT", 6, y - 5)
+      r.text:Show(); r.dot:Show()
+      y = y - r.text:GetStringHeight() - 14
+    end
+    for i = #list + 1, #rows do rows[i].text:Hide(); rows[i].dot:Hide() end
+    child:SetHeight(-y + 10)
+    scroll:SetVerticalScroll(0)
+  end
+
+  local current, query = 1, ""
+  local navButtons = {}
+  local function Show(n)
+    current = n
+    local tip = TIPS[n]
+    local ok, tex = pcall(tip.icon)
+    icon:SetTexture(ok and tex or 134400)
+    head:SetText(tip.title)
+    intro:SetText(tip.intro)
+    Lay(tip.bullets)
+    for i, b in ipairs(navButtons) do b:SetSelected(i == n); b:SetMatch(true) end
+  end
+  -- search: every tip in every topic whose words contain what you typed
+  local function ShowSearch(q)
+    local found, hits = {}, {}
+    for i, tip in ipairs(TIPS) do
+      local inTitle = tip.title:lower():find(q, 1, true)
+      for _, b in ipairs(tip.bullets) do
+        if inTitle or (b[1] .. " " .. b[2]):lower():find(q, 1, true) then
+          found[#found + 1] = { b[1], b[2], tip.title }
+          hits[i] = true
+        end
+      end
+    end
+    icon:SetTexture("Interface\\Icons\\INV_Misc_Spyglass_03")
+    head:SetText("Search: " .. q)
+    intro:SetText(#found == 0 and "No tips match. Try a shorter word."
+      or (#found .. (#found == 1 and " tip found." or " tips found.") .. " Click a topic on the left to see it whole."))
+    Lay(found)
+    for i, b in ipairs(navButtons) do b:SetSelected(false); b:SetMatch(hits[i]) end
+  end
+
+  local search = CreateFrame("EditBox", nil, nav, "InputBoxTemplate")
+  search:SetSize(NAV_W - 34, 20)
+  search:SetPoint("TOPLEFT", 20, -36)
+  search:SetAutoFocus(false)
+  search:SetMaxLetters(40)
+  local hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+  hint:SetPoint("LEFT", 2, 0)
+  hint:SetText("Search tips...")
+  local function Refresh()
+    local text = search:GetText() or ""
+    hint:SetShown(text == "" and not search:HasFocus())
+    query = text:lower():match("^%s*(.-)%s*$")
+    if query == "" then Show(current) else ShowSearch(query) end
+  end
+  search:SetScript("OnTextChanged", function() Safe(Refresh) end)
+  search:SetScript("OnEditFocusGained", function() hint:Hide() end)
+  search:SetScript("OnEditFocusLost", function() hint:SetShown((search:GetText() or "") == "") end)
+  search:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+  search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+
+  -- topics, grouped under their category
+  local y, lastCat = -66, nil
+  for i, tip in ipairs(TIPS) do
+    if tip.cat ~= lastCat then
+      lastCat = tip.cat
+      local c = nav:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      c:SetPoint("TOPLEFT", 14, y - 6)
+      c:SetText(tip.cat:upper())
+      c:SetTextColor(0.62, 0.55, 0.75)
+      y = y - 22
+    end
+    local b = CreateFrame("Button", nil, nav)
+    b:SetSize(NAV_W - 16, 24)
+    b:SetPoint("TOPLEFT", 8, y)
+    y = y - 25
+    local sel = b:CreateTexture(nil, "BACKGROUND")
+    sel:SetAllPoints()
+    sel:SetColorTexture(0.58, 0.40, 0.85, 0.30)
+    local bar = b:CreateTexture(nil, "ARTWORK")
+    bar:SetPoint("TOPLEFT"); bar:SetPoint("BOTTOMLEFT")
+    bar:SetWidth(3)
+    bar:SetColorTexture(0.70, 0.50, 0.95, 1)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    local ic = b:CreateTexture(nil, "ARTWORK")
+    ic:SetSize(18, 18)
+    ic:SetPoint("LEFT", 10, 0)
+    ic:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    local ok, tex = pcall(tip.icon)
+    ic:SetTexture(ok and tex or 134400)
+    local label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("LEFT", ic, "RIGHT", 8, 0)
+    label:SetText(tip.title)
+    local selected = false
+    b.SetSelected = function(_, on)
+      selected = on
+      sel:SetShown(on); bar:SetShown(on)
+      if on then label:SetTextColor(1, 0.82, 0) else label:SetTextColor(0.85, 0.85, 0.85) end
+    end
+    b.SetMatch = function(_, on) -- while searching, topics with no match fade out
+      b:SetAlpha(on and 1 or 0.35)
+    end
+    b:SetScript("OnClick", function()
+      if search:GetText() ~= "" then search:SetText("") end -- clears the search, then shows this topic
+      search:ClearFocus()
+      Show(i)
+    end)
+    navButtons[i] = b
+  end
+  -- text heights are only right once the window is on screen: lay out when the tab opens
+  page:SetScript("OnShow", function() Safe(Refresh) end)
+
+  -- Settings | Tips switch in the title bar
+  title:SetText("Warlock Forever")
+  local tabs = {}
+  local function Pick(which)
+    page:SetShown(which == "tips")
+    for k, t in pairs(tabs) do
+      if k == which then t.text:SetTextColor(1, 0.82, 0) t.line:Show()
+      else t.text:SetTextColor(0.6, 0.6, 0.6) t.line:Hide() end
+    end
+  end
+  local prev = title
+  for _, k in ipairs({ "settings", "tips" }) do
+    local t = CreateFrame("Button", nil, o)
+    t:SetFrameLevel(o:GetFrameLevel() + 61)
+    t.text = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    t.text:SetPoint("CENTER")
+    t.text:SetText(k == "settings" and "Settings" or "Tips")
+    t:SetSize(t.text:GetStringWidth() + 16, 22)
+    t:SetPoint("LEFT", prev, "RIGHT", prev == title and 18 or 4, 0)
+    t.line = t:CreateTexture(nil, "ARTWORK")
+    t.line:SetColorTexture(0.58, 0.40, 0.85, 0.9)
+    t.line:SetPoint("BOTTOMLEFT", 4, -2)
+    t.line:SetPoint("BOTTOMRIGHT", -4, -2)
+    t.line:SetHeight(2)
+    t:SetScript("OnClick", function() Pick(k) end)
+    t:SetScript("OnEnter", function(self) if not self.line:IsShown() then self.text:SetTextColor(1, 1, 1) end end)
+    t:SetScript("OnLeave", function() Pick(page:IsShown() and "tips" or "settings") end)
+    tabs[k] = t
+    prev = t
+  end
+  Pick("settings")
+  o.ShowTab = Pick -- the window's own OnShow calls it (a HookScript would be lost to GuardScripts)
+end
+
 local function BuildPanel()
   local o = CreateFrame("Frame", "WarlockForeverOptions", UIParent)
   panel = o
@@ -1551,6 +1870,7 @@ local function BuildPanel()
   watch:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
   watch:SetScript("OnEvent", function() C_Timer.After(0.2, function() Safe(o.Fit) end) end)
   o:SetScript("OnShow", function()
+    if o.ShowTab then Safe(o.ShowTab, "settings") end -- opens on Settings every time
     Safe(RollPetEmpty) -- new random icons for empty Pet buttons
     Safe(UpdateMacroIcons)
     Safe(o.Fit)
@@ -1561,6 +1881,7 @@ local function BuildPanel()
     remind.preview = false
     Safe(UpdateReminders)
   end)
+  Safe(BuildTips, o, title) -- the Tips tab and the Settings | Tips switch
   GuardScripts(o, "settings", true) -- every button and box in the window, errors stay quiet
 end
 

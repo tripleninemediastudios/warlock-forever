@@ -39,6 +39,10 @@ When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purp
 
 On by default (can be turned off): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
 
+### Tips tab
+
+A second tab in the settings with warlock tips and tricks, grouped by topic and searchable: when Rank 1 Drain Soul and Rank 1 Rain of Fire are worth it, Soul Shards, Life Tap, leveling, your demons, dungeons and PvP.
+
 ### Commands
 
 - `/wlf`: open the settings
@@ -48,7 +52,7 @@ On by default (can be turned off): one party or raid line when you press Ritual 
 
 ### Settings
 
-One small window (`/wlf`) in three columns: Soul Shards and summoning, the Nightfall alert, and the tracker with its bars, with every button for your bar together below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
+One small window (`/wlf`) in three columns: Soul Shards and summoning, the Nightfall alert, and the tracker with its bars, with every button for your bar together below, plus the Tips tab. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
 
 ### Light and quiet
 

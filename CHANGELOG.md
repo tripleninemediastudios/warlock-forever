@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tips tab: warlock tips and tricks by topic, with a search box: when Rank 1 Drain Soul and Rank 1 Rain of Fire are worth it, Soul Shards, Life Tap, leveling, demons, dungeons and PvP.
+
 ## 1.0.0
 
 First release.
