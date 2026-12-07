@@ -425,7 +425,7 @@ end
 -- 3. Pet 1-4: you pick what each one does for each demon
 -- (Settings > Warlock Forever > Pet Bar); it switches with the demon you have out.
 ---------------------------------------------------------------------------
-local PET_FAMILIES = { "Imp", "Voidwalker", "Succubus", "Felhunter" }
+local PET_FAMILIES = { "Voidwalker", "Succubus", "Felhunter", "Imp" } -- the order of the columns in settings
 local PET_ABILITIES = {
   Imp        = { "Firebolt", "Fire Shield", "Phase Shift", "Blood Pact" },
   Voidwalker = { "Torment", "Suffering", "Sacrifice", "Consume Shadows" },
