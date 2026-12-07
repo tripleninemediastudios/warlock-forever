@@ -1,6 +1,6 @@
 
 
--- Warlock Forever (working name): small helpers for warlocks.
+-- Warlock Forever: small helpers for warlocks.
 --
 -- 1. Shard Trim: when you cast Drain Soul (any rank) from an action bar and your soul
 --    bag is full, deletes the Soul Shard in the soul bag's last slot in that same press,

@@ -1,6 +1,6 @@
-# CurseForge listing: Warlock Forever (working name)
+# CurseForge listing: Warlock Forever
 
-**Name:** Warlock Forever (final name still to be chosen)
+**Name:** Warlock Forever
 **Summary (one line):** Warlock helpers for WoW Forever: Soul Shards that never overflow, one-button stones and summons, pet buttons that follow your demon, a Nightfall alert and a clean buff tracker.
 **Category:** Class: Warlock (secondary: Buffs & Debuffs)
 **Game versions:** Classic / WoW Forever (Interface 16001)

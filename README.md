@@ -1,6 +1,6 @@
-# Warlock Forever (working name)
+# Warlock Forever
 
-A small World of Warcraft addon with helpers for warlocks. Final name to be decided.
+A small World of Warcraft addon with helpers for warlocks, made for WoW Forever and Classic.
 
 ## Features
 - **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Other bags only if you turn on "Also delete shards in my other bags" (off by default, never the bank; it only searches them when the game's shard count says some are outside the soul bag).
@@ -24,7 +24,7 @@ The game won't let a macro `/run` script delete items, so the Drain Soul macro c
 - `/wlf quiet`: Shard Trim chat message on or off
 
 ## Release checklist (CurseForge)
-- [ ] Final name chosen (toc Title, README, curseforge-page.md, CHANGELOG)
+- [x] Final name: Warlock Forever (Jack, 6 Dec)
 - [ ] Tested in game by Jack; no saved errors (`ADDON=WarlockForever bash ../check-sst-errors.sh`)
 - [ ] Pet button defaults decided
 - [x] No test or demo slash commands left (checked 6 Dec)
