@@ -253,18 +253,19 @@ local function UpdateSoulstone()
 end
 
 ---------------------------------------------------------------------------
--- 2b. More one-button stones (each optional): Healthstone, Spellstone, Firestone.
--- Have one: use it (a Spellstone or Firestone in your bags gets equipped, used when
--- equipped). Have none: create your best rank. Secure buttons, switched out of combat.
+-- 2b. More one-button stones: Healthstone, Spellstone, Firestone.
+-- Have one: use it (a Spellstone or Firestone is applied straight to your main-hand
+-- weapon in the same press). Have none: create your best rank. Secure buttons,
+-- switched out of combat.
 ---------------------------------------------------------------------------
 local STONE_BUTTONS = {
   { key = "healthstone", name = "WarlockForeverHealthstone", label = "Healthstone",
     ranks = { -- best first: { create spell, item IDs (plain, Improved Healthstone 1/2) }
       { 11730, 9421, 19012, 19013 }, { 11729, 5510, 19010, 19011 }, { 5699, 5509, 19008, 19009 },
       { 6202, 5511, 19006, 19007 }, { 6201, 5512, 19004, 19005 } } },
-  { key = "spellstone", name = "WarlockForeverSpellstone", label = "Spellstone",
+  { key = "spellstone", name = "WarlockForeverSpellstone", label = "Spellstone", apply = true,
     ranks = { { 17728, 13603 }, { 17727, 13602 }, { 2362, 5522 } } },
-  { key = "firestone", name = "WarlockForeverFirestone", label = "Firestone",
+  { key = "firestone", name = "WarlockForeverFirestone", label = "Firestone", apply = true,
     ranks = { { 17953, 13701 }, { 17952, 13700 }, { 17951, 13699 }, { 6366, 1254 } } },
 }
 for _, s in ipairs(STONE_BUTTONS) do
@@ -277,12 +278,19 @@ local function UpdateStoneButton(s)
   b:SetAttribute("item", nil)
   b:SetAttribute("spell", nil)
   b:SetAttribute("type", nil)
+  b:SetAttribute("macrotext", nil)
   s.icon = nil
   for _, r in ipairs(s.ranks) do
     for k = 2, #r do
       if GetItemCount(r[k]) > 0 then
-        b:SetAttribute("type", "item")
-        b:SetAttribute("item", "item:" .. r[k])
+        if s.apply then
+          -- use the stone, then "click" the main-hand slot: applied in one press, like a sharpening stone
+          b:SetAttribute("type", "macro")
+          b:SetAttribute("macrotext", "/use item:" .. r[k] .. "\n/use 16")
+        else
+          b:SetAttribute("type", "item")
+          b:SetAttribute("item", "item:" .. r[k])
+        end
         s.icon = GetItemIcon(r[k])
         return
       end
