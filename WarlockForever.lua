@@ -450,12 +450,20 @@ local function PetChoices(family)
   return list
 end
 
+-- Defaults (Jack's picks): Pet 1 = each demon's key ability, Pet 2 = its second; 3 and 4 empty.
+local PET_DEFAULTS = {
+  Voidwalker = { "Sacrifice", "Suffering" },
+  Succubus   = { "Seduction", "Lesser Invisibility" },
+  Felhunter  = { "Spell Lock", "Devour Magic" },
+  Imp        = { "Fire Shield", "Phase Shift" },
+}
 local function PetLayout(family)
   db.petLayout = db.petLayout or {}
   local layout = db.petLayout[family]
   if not layout then
     layout = {}
-    for i = 1, PET_BUTTONS do layout[i] = false end -- empty until you pick something
+    local d = PET_DEFAULTS[family] or {}
+    for i = 1, PET_BUTTONS do layout[i] = d[i] or false end
     db.petLayout[family] = layout
   end
   return layout
