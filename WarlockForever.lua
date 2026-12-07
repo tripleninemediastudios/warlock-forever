@@ -1803,7 +1803,7 @@ local SHOTS = {
   { msg = "settings window", fn = function() if not (panel and panel:IsShown()) then OpenSettings() end end },
   { msg = "Nightfall alert around your character", fn = function() nightfall.shot = true; UpdateNightfall() end },
   { msg = "tracker with every bar", fn = function() db.trackAttention = false; UpdateReminders() end },
-  { msg = "a stone button's tooltip", fn = function() return HoverBarButton({ "soulstone", "healthstone", "spellstone", "firestone" }) end },
+  { msg = "a stone button's tooltip", fn = function() return HoverBarButton({ "stone", "healthstone", "spellstone", "firestone" }) end },
   { msg = "a Pet button's tooltip", fn = function() return HoverBarButton({ "pet1", "pet2", "pet3", "pet4" }) end },
   { msg = "status lines in chat", fn = function() SlashCmdList.WARLOCKFOREVER("help") end },
 }
