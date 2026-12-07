@@ -4,9 +4,8 @@
 
 First release.
 
-- Shard Trim: cast Drain Soul (any rank) from your action bar with your soul bag full, and the Soul Shard in the soul bag's last slot is deleted in the same press so the new one has room. Optional (off by default): while the soul bag is full, also delete Soul Shards that spilled into your backpack and other carried bags (never the bank). Only ever deletes Soul Shards. Optional chat line (off by default).
+- Shard Trim: cast Drain Soul (any rank) from your action bar with your soul bag full, and the Soul Shard in the soul bag's last slot is deleted in the same press so the new one has room. Optional (off by default): while the soul bag is full, also delete Soul Shards that spilled into your backpack and other carried bags (never the bank). Only ever deletes Soul Shards. Optional chat line (off by default). Works with any rank of Drain Soul on any action bar, no special button needed.
 - Buttons to drag onto your own action bars from the settings (`/wlf`), with real icons and no name text; no key bindings changed:
-  - Drain Soul at the rank you pick (1-4 or highest), with Shard Trim.
   - Soulstone, Healthstone, Spellstone and Firestone: use (or equip) the one you have, or create your best rank.
   - Summon Imp, Voidwalker, Succubus and Felhunter: Fel Domination first when you know it (optional); once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional).
   - Pet 1-4: pick an ability or pet command per demon; the button follows the demon you have out.
@@ -16,5 +15,5 @@ First release.
 - Settings window in the style of Simple Session Tracker; every feature can be turned off. A Tips tab has warlock tips and tricks by topic, with a search box: when Rank 1 Drain Soul and Rank 1 Rain of Fire are worth it, Soul Shards, Life Tap, leveling, demons, dungeons and PvP.
 - Quiet error handling: no popups, at most a few short chat lines, details saved for bug reports.
 - Restore defaults button in the settings.
-- Spell names come from the game, so the Drain Soul, summon and stone buttons work in any client language (Pet buttons: English client for now).
+- Spell names come from the game, so the summon and stone buttons work in any client language (Pet buttons: English client for now).
 - Settings fit any screen size or UI scale.

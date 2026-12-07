@@ -14,7 +14,7 @@
 
 ### Soul Shards that never overflow
 
-Cast Drain Soul from your action bar with your soul bag full, and the Soul Shard in its last slot is deleted in the same press, so the new shard has room instead of landing in your other bags. Turn on "Also delete shards in my other bags" (off by default; never the bank) to also clear shards that spilled into your backpack while your soul bag is full. It only ever deletes Soul Shards.
+Cast Drain Soul from your action bar with your soul bag full, and the Soul Shard in its last slot is deleted in the same press, so the new shard has room instead of landing in your other bags. Turn on "Also delete shards in my other bags" (off by default; never the bank) to also clear shards that spilled into your backpack while your soul bag is full. It only ever deletes Soul Shards, and works with any rank of Drain Soul on any action bar: no special button needed. Tip: Rank 1 gives the same shard for much less mana.
 
 ### Buttons you drag to your own bars
 
@@ -22,7 +22,6 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 
 | Button | What it does |
 |---|---|
-| **Drain Soul** | Drain Soul at the rank you pick (1-4 or highest), with Shard Trim in the same press |
 | **Soulstone / Healthstone / Spellstone / Firestone** | Uses the one you have (Spellstone and Firestone get equipped first), or creates your best rank when you have none |
 | **Summon Imp / Voidwalker / Succubus / Felhunter** | Casts Fel Domination first when you know it (optional). Once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional) |
 | **Pet 1-4** | Pick an ability or pet command per demon for each button. The button does the right one for the demon you have out |
@@ -66,4 +65,4 @@ Every action happens from your own key press, one action per press, as Blizzard'
 
 ### Language
 
-Spell names come from your game, so the Drain Soul, summon and stone buttons work in any client language. The Pet buttons currently need an English game client.
+Spell names come from your game, so the summon and stone buttons work in any client language. The Pet buttons currently need an English game client.

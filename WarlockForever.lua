@@ -208,11 +208,6 @@ local function TrimShards()
   end
 end
 
--- Registered for down and up: a second click finds room in the bag and does nothing.
-local trim = CreateFrame("Button", "WarlockForeverShardTrim", UIParent)
-trim:RegisterForClicks("AnyDown", "AnyUp")
-trim:SetScript("OnClick", function() Safe(TrimShards) end)
-
 -- Drain Soul from any action bar button (the spell itself or your own macro) also
 -- trims, in the same key press. The hook runs after the game's own UseAction.
 local DRAIN_SOUL = { [1120] = true, [8288] = true, [8289] = true, [11675] = true }
@@ -797,9 +792,6 @@ end
 -- button and puts it on your cursor, so you drop it on any action bar like a spell.
 -- Soulstone and pet macros keep their icons in step with what the button will do.
 ---------------------------------------------------------------------------
-local SHARD_ICON = "INV_Misc_Gem_Amethyst_02"
-defaults.drainRank = 1 -- 1-4, or 0 for your highest rank
-
 -- Spell names come from the game, so the macros work in any client language.
 local function LocalName(id, fallback)
   local fn = C_Spell and C_Spell.GetSpellName
@@ -807,25 +799,8 @@ local function LocalName(id, fallback)
   if type(name) ~= "string" or name == "" or Hidden(name) then return fallback end
   return name
 end
-local DRAIN_RANK_IDS = { 1120, 8288, 8289, 11675 }
-local function DrainSpell()
-  local rank = db and db.drainRank or 1
-  local name = LocalName(1120, "Drain Soul")
-  if rank == 0 then return name end
-  local sub = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(DRAIN_RANK_IDS[rank] or 1120)
-  if type(sub) ~= "string" or sub == "" or Hidden(sub) then sub = "Rank " .. rank end
-  return name .. "(" .. sub .. ")"
-end
 
 local ACTIONS = {
-  -- #showtooltip names the spell, so the bar shows Drain Soul's icon, cooldown and range.
-  { key = "drain", label = "Drain Soul", macro = "WLF Drain Soul",
-    body = function()
-      return "#showtooltip " .. DrainSpell() .. "\n/click WarlockForeverShardTrim\n/cast " .. DrainSpell()
-    end,
-    icon = function() return GetSpellTexture(1120) or "INV_Misc_QuestionMark" end },
-  { key = "trim", label = "Shard Trim", macro = "WLF Shard Trim",
-    body = "/click WarlockForeverShardTrim", icon = function() return SHARD_ICON end },
   { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
     body = "/click WarlockForeverSoulstone",
     icon = function()
@@ -953,7 +928,7 @@ local function PickupAction(a)
   if index and index > 0 then PickupMacro(index) end
 end
 
--- Keeps existing macros current: icons, the Drain Soul rank, blank names (out of combat only).
+-- Keeps existing macros current: icons, bodies, blank names (out of combat only).
 local macroState = {}
 local function UpdateMacroIcons()
   if InCombatLockdown() then return end
@@ -1010,7 +985,7 @@ local TIPS = {
       { "Time it.", "Start it at about 20-25% health so the mob dies mid-channel. If it lives through the channel, no shard." },
       { "Gray mobs don't count.", "The target must give experience or honor." },
       { "Bonus shards.", "On WoW Forever, Drain Soul sometimes gives more than one. Shard Trim keeps a full soul bag from spilling." },
-      { "Pick your rank.", "Set it for the Drain Soul button on the Settings tab." },
+      { "Put it on your bar.", "Drag Rank 1 from your spellbook onto an action bar. Shard Trim works with every rank." },
     } },
   { cat = "Spell ranks", title = "Rank 1 Rain of Fire", icon = SpellIcon(5740),
     intro = "Cheap area damage for when the size doesn't matter.",
@@ -1456,8 +1431,6 @@ local function BuildPanel()
 
   ---------------------------------------------------------------- Column 1: buttons
   Section("Soul Shards")
-  Hint("Drag these to your action bar.")
-  DragRow({ ACTIONS[1], ACTIONS[2] })
   Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag "
     .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item, "
     .. "or any other bag unless you turn that on below.")
@@ -1466,17 +1439,13 @@ local function BuildPanel()
     .. "deletes every Soul Shard in your backpack and other carried bags (never the bank). With room in the soul "
     .. "bag they're left alone. Only Soul Shards, each one checked twice. "
     .. "Leave it off if you keep extra shards outside the soul bag on purpose.", 18)
-  DropRow("Drain Soul rank", 130, function()
-    return { { 1, "Rank 1" }, { 2, "Rank 2" }, { 3, "Rank 3" }, { 4, "Rank 4" }, { 0, "Highest" } }
-  end, function() return db.drainRank end, function(v)
-    db.drainRank = v
-    Safe(UpdateMacroIcons)
-  end)
+  Hint("Tip: put Rank 1 Drain Soul from your spellbook on your bar. Same shard for much less mana, and "
+    .. "Shard Trim works with every rank.")
   Gap()
 
   Section("Stones")
   Hint("Uses the stone you have, or creates one when you have none.")
-  DragRow({ ACTIONS[3], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
+  DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
   local function StoneChanged()
     UpdateStoneButtons()
     Safe(UpdateMacroIcons)
@@ -1971,7 +1940,7 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
   else
     Say("Shard Trim " .. OnOff(db.shardTrim))
     Say("/wlf: settings window. /wlf trim | quiet | help")
-    Say("Drain Soul: casting it from any action bar trims a full soul bag. Pick the WLF Drain Soul macro rank in /wlf.")
+    Say("Drain Soul: casting any rank from an action bar trims a full soul bag.")
     Say("Soulstone macro: /click WarlockForeverSoulstone (uses your soulstone, or creates one).")
   end
 end)
