@@ -130,6 +130,7 @@ local function DeleteShardAt(bag, slot, anyBag)
   local kind, cursorID = GetCursorInfo()
   if kind == "item" and not Hidden(cursorID) and cursorID == SHARD_ID then
     DeleteCursorItem()
+    if GetCursorInfo() then ClearCursor() return false end -- the game refused: put it back
     return true
   end
   ClearCursor() -- not a shard after all: put it back
@@ -181,20 +182,21 @@ local function TrimShards()
   -- Strays: only while the soul bag is full (with room, a stray is still a good shard you can
   -- move in), and only when the game's shard count says some are outside the soul bag, so
   -- most presses skip the search completely.
-  if db.shardOtherBags and free == 0 then
+  -- The game allows one delete per key press: a second one is blocked. So a stray is only
+  -- deleted on a press that didn't already delete from the soul bag.
+  if db.shardOtherBags and free == 0 and not deleted then
     local n = GetItemCount(SHARD_ID)
     local strays = Hidden(n) and 1 or (n - inSoul) -- count hidden: look anyway
-    -- the count may already include the delete above: then look anyway (a wasted search, never a missed one)
-    if deleted then strays = strays + 1 end
     if strays > 0 then
       for bag = BACKPACK, LAST_BAG do
         local _, _, known = IsSoulBag(bag)
         -- never a soul bag found above, and only bags whose type the game shows right now
-        if not isSoul[bag] and (known or bag == BACKPACK) and C.GetContainerNumSlots(bag) > 0 then
+        if spilled == 0 and not isSoul[bag] and (known or bag == BACKPACK) and C.GetContainerNumSlots(bag) > 0 then
           for slot = 1, C.GetContainerNumSlots(bag) do
             if DeleteShardAt(bag, slot, true) then
               spilled = spilled + 1
               TrimLog("other bag", bag, slot)
+              break -- one delete per press
             end
           end
         end
@@ -356,23 +358,23 @@ end
 local SHADOW_TRANCE = 17941
 local NIGHTFALL_ART = 449492 -- Textures\SpellActivationOverlays\Nightfall
 local nightfall = CreateFrame("Frame", nil, UIParent)
-nightfall:SetSize(220, 220)
+nightfall:SetSize(150, 150)
 nightfall:SetPoint("CENTER")
 nightfall:SetFrameStrata("BACKGROUND")
 nightfall:Hide()
 do
   local left = nightfall:CreateTexture(nil, "ARTWORK")
-  left:SetSize(110, 220)
+  left:SetSize(75, 150)
   left:SetPoint("RIGHT", nightfall, "LEFT")
   left:SetTexture(NIGHTFALL_ART)
   local right = nightfall:CreateTexture(nil, "ARTWORK")
-  right:SetSize(110, 220)
+  right:SetSize(75, 150)
   right:SetPoint("LEFT", nightfall, "RIGHT")
   right:SetTexture(NIGHTFALL_ART)
   right:SetTexCoord(1, 0, 0, 1) -- mirrored
   -- the same art turned on its side: one horizontal band across the top
   local top = nightfall:CreateTexture(nil, "ARTWORK")
-  top:SetSize(220, 110)
+  top:SetSize(150, 75)
   top:SetPoint("BOTTOM", nightfall, "TOP")
   top:SetTexture(NIGHTFALL_ART)
   top:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0) -- rotated a quarter turn, the bright edge facing down
@@ -562,7 +564,10 @@ local function PetPickIcon(i)
   if petButtons[i].texture then return petButtons[i].texture end -- the demon that's out: its ability
   if not db then return nil end
   local family = UnitExists("pet") and UnitCreatureFamily("pet")
-  if family and not Hidden(family) and PET_ABILITIES[family] then return nil end -- out, nothing set
+  if family and not Hidden(family) and PET_ABILITIES[family] then
+    -- out: a pick it doesn't have on its bar yet (not learned) still shows that pick's icon
+    return ChoiceIcon(PetLayout(family)[i])
+  end
   -- No demon out. Sacrificed one (Demonic Sacrifice buff up): that demon's pick, or empty.
   local sac = SacrificedDemon()
   if sac then return ChoiceIcon(PetLayout(sac)[i]) end
@@ -747,13 +752,13 @@ local REMINDERS = {
       end
       for _, s in ipairs(SOULSTONES) do
         if GetItemCount(s[1]) > 0 then
-          if ItemReady(s[1]) then return "warn", 1, "Ready" end
+          if ItemReady(s[1]) then return "bad", 1, "Not used" end
           return
         end
       end
       for _, s in ipairs(SOULSTONES) do
         if Known(s[2]) then
-          if GetItemCount(SHARD_ID) > 0 and ItemReady(s[1]) then return "warn", 1, "Make one" end
+          if GetItemCount(SHARD_ID) > 0 and ItemReady(s[1]) then return "bad", 1, "Make one" end
           return
         end
       end
@@ -1772,12 +1777,34 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff0000off|r" end
 
 -- SCREENSHOT DEMO (branch demo/screenshots only, never released): /wlf shot 1-6 sets up each
 -- screenshot, /wlf shot off puts your settings back.
+-- your bar button holding one of our macros (by its #wlf tag): its tooltip, as if hovered
+local BAR_NAMES = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton", "MultiBarLeftButton" }
+local function HoverBarButton(tags)
+  for _, tag in ipairs(tags) do
+    for _, bar in ipairs(BAR_NAMES) do
+      for i = 1, 12 do
+        local b = _G[bar .. i]
+        local slot = b and b:IsVisible() and b.action
+        if slot and slot ~= 0 then
+          local kind, id = GetActionInfo(slot)
+          local body = kind == "macro" and id and select(3, GetMacroInfo(id))
+          if body and body:match("#wlf " .. tag .. "%s*$") then
+            local f = b:GetScript("OnEnter")
+            if f then f(b) end
+            return true
+          end
+        end
+      end
+    end
+  end
+  return false
+end
 local SHOTS = {
   { msg = "settings window", fn = function() if not (panel and panel:IsShown()) then OpenSettings() end end },
   { msg = "Nightfall alert around your character", fn = function() nightfall.shot = true; UpdateNightfall() end },
   { msg = "tracker with every bar", fn = function() db.trackAttention = false; UpdateReminders() end },
-  { msg = "hover a stone button on your bar, then press Print Screen" },
-  { msg = "hover a Pet button on your bar, then press Print Screen" },
+  { msg = "a stone button's tooltip", fn = function() return HoverBarButton({ "soulstone", "healthstone", "spellstone", "firestone" }) end },
+  { msg = "a Pet button's tooltip", fn = function() return HoverBarButton({ "pet1", "pet2", "pet3", "pet4" }) end },
   { msg = "status lines in chat", fn = function() SlashCmdList.WARLOCKFOREVER("help") end },
 }
 local function ShotClear()
@@ -1798,8 +1825,41 @@ local function Shot(arg)
   if not d then return Say("/wlf shot 1-" .. #SHOTS .. " sets up each screenshot; /wlf shot off puts everything back.") end
   if not db.shotSaved then db.shotSaved = { trackAttention = db.trackAttention } end
   ShotClear()
-  if d.fn then d.fn() end
+  GameTooltip:Hide()
+  local ok = true
+  if d.fn then ok = d.fn() ~= false end
+  if not ok then Say("shot " .. n .. ": not on your action bars, skipped.") return false end
   Say("shot " .. n .. ": " .. d.msg .. ". Next: /wlf shot " .. (n < #SHOTS and (n + 1) or "off"))
+end
+
+-- /wlf shots: every shot by itself (sets it up, takes the screenshot, moves on), then your settings back
+local shooting
+local function ShotsAuto()
+  if shooting then return end
+  shooting = true
+  Say("taking " .. #SHOTS .. " screenshots, about 15 seconds. Don't touch the mouse.")
+  local i, taken = 0, 0
+  local function Finish()
+    GameTooltip:Hide()
+    ShotClear()
+    db.shotSaved = nil
+    shooting = nil
+    Say("screenshots done: " .. taken .. " taken. Your settings are back.")
+  end
+  local function Step()
+    i = i + 1
+    if i > #SHOTS then return Finish() end
+    if Shot(tostring(i)) == false then return Step() end
+    C_Timer.After(0.8, function()
+      Screenshot()
+      taken = taken + 1
+      C_Timer.After(1.5, function()
+        local ok, err = pcall(Step)
+        if not ok then Oops("screenshots", err) pcall(Finish) end
+      end)
+    end)
+  end
+  Step()
 end
 
 SLASH_WARLOCKFOREVER1 = "/wlf"
@@ -1814,6 +1874,8 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     db.announce = not db.announce
     Say("Shard Trim chat message " .. OnOff(db.announce))
     if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
+  elseif msg == "shots" then
+    ShotsAuto()
   elseif msg:match("^shot") then
     Shot(msg:match("^shot%s*(.-)$"))
   elseif msg == "" then
