@@ -514,7 +514,8 @@ end
 -- one of these, never a "?" and never another demon's ability. Each button gets a different
 -- one, picked at random when you log in and again each time the settings window opens.
 local PET_EMPTY_POOL = { "Spell_Nature_RemoveDisease", "Ability_Creature_Poison_05",
-  "INV_Misc_Bone_ElfSkull_01", "Spell_Shadow_SoulLeech_3", "INV_Misc_Bag_28_Halloween" }
+  "INV_Misc_Bone_ElfSkull_01", "Spell_Shadow_SoulLeech_3", "INV_Misc_Bag_28_Halloween",
+  "Spell_Frost_SummonWaterElemental" }
 local petEmpty = {}
 local function RollPetEmpty()
   local pool = {}
