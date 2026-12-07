@@ -27,9 +27,10 @@ The game won't let a macro `/run` script delete items, so the Drain Soul macro c
 - [ ] Final name chosen (toc Title, README, curseforge-page.md, CHANGELOG)
 - [ ] Tested in game by Jack; no saved errors (`ADDON=WarlockForever bash ../check-sst-errors.sh`)
 - [ ] Pet button defaults decided
-- [ ] No test or demo slash commands left
+- [x] No test or demo slash commands left (checked 6 Dec)
 - [ ] CurseForge project created (Jack); its ID in the toc as `## X-Curse-Project-ID:`; `CF_API_KEY` secret added to this repo
-- [ ] Logo and screenshots for the project page
+- [x] Logo (art/logo.png, made by art/make_logo.py)
+- [ ] Screenshots for the project page (Jack, in game)
 - [ ] Repo public, if the CurseForge page links to the source (Jack decides)
 - [ ] Changelog heading set to 1.0.0; PR dev -> main; tag v1.0.0
 

@@ -35,7 +35,7 @@ Demon Armor, your demon, Soul Link, weapon oil or stone, Soulstone (who has it a
 
 ### Nightfall alert
 
-When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purple proc art shows at both sides of your character, like a mage's proc, with an optional sound.
+When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purple proc art shows around your character, like a mage's proc, with an optional sound. Pick both sides, one band across the top, or both; the settings show a live preview with a Noggenfogger skeleton in the middle.
 
 ### Summon announce
 
@@ -48,6 +48,18 @@ Optional (off by default): one party or raid line when you press Ritual of Summo
 - `/wlf quiet`: Shard Trim chat line on or off
 - `/wlf help`: status and help
 
+### Settings
+
+One small window (`/wlf`) in three columns: your buttons, alerts, and the tracker, with the pet buttons below. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
+
+### Light and quiet
+
+Works on its own, with no other addons needed. It reacts to game events instead of checking all the time, does nothing for features you turn off, and never shows error popups.
+
 ### Fair play
 
 Every action happens from your own key press, one action per press, as Blizzard's add-on policy requires. The addon never casts anything on its own.
+
+### Language
+
+Spell names come from your game, so the Drain Soul, summon and stone buttons work in any client language. The Pet buttons currently need an English game client.

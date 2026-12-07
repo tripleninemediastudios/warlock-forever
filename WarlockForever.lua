@@ -725,10 +725,21 @@ end
 local SHARD_ICON = "INV_Misc_Gem_Amethyst_02"
 defaults.drainRank = 1 -- 1-4, or 0 for your highest rank
 
+-- Spell names come from the game, so the macros work in any client language.
+local function LocalName(id, fallback)
+  local fn = C_Spell and C_Spell.GetSpellName
+  local name = fn and fn(id)
+  if type(name) ~= "string" or name == "" or Hidden(name) then return fallback end
+  return name
+end
+local DRAIN_RANK_IDS = { 1120, 8288, 8289, 11675 }
 local function DrainSpell()
   local rank = db and db.drainRank or 1
-  if rank == 0 then return "Drain Soul" end
-  return "Drain Soul(Rank " .. rank .. ")"
+  local name = LocalName(1120, "Drain Soul")
+  if rank == 0 then return name end
+  local sub = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(DRAIN_RANK_IDS[rank] or 1120)
+  if type(sub) ~= "string" or sub == "" or Hidden(sub) then sub = "Rank " .. rank end
+  return name .. "(" .. sub .. ")"
 end
 
 local ACTIONS = {
@@ -773,14 +784,15 @@ local function WantsSoulLink(family)
 end
 local SUMMON_ACTIONS = {}
 for _, d in ipairs({ { "Imp", 688 }, { "Voidwalker", 697 }, { "Succubus", 712 }, { "Felhunter", 691 } }) do
-  local spell = "Summon " .. d[1]
-  local a = { key = "summon" .. d[1], label = d[1], macro = "WLF " .. spell,
+  local a = { key = "summon" .. d[1], label = d[1], macro = "WLF Summon " .. d[1],
     body = function()
+      local spell = LocalName(d[2], "Summon " .. d[1])
       if WantsSoulLink(d[1]) then -- [pet:X] guard: if the demon changed since, it summons instead
-        local c = "[pet:" .. d[1] .. "] Soul Link; " .. spell
+        local c = "[pet:" .. d[1] .. "] " .. LocalName(SOUL_LINK, "Soul Link") .. "; " .. spell
         return "#showtooltip " .. c .. "\n/cast " .. c
       end
-      local fd = db and db.felDom and Known(FEL_DOMINATION) and "/cast Fel Domination\n" or ""
+      local fd = db and db.felDom and Known(FEL_DOMINATION)
+        and ("/cast " .. LocalName(FEL_DOMINATION, "Fel Domination") .. "\n") or ""
       return "#showtooltip " .. spell .. "\n" .. fd .. "/cast " .. spell
     end,
     icon = function()
@@ -1290,6 +1302,28 @@ local function BuildPanel()
     Safe(UpdateMacroIcons)
     for _, f in ipairs(refreshers) do Safe(f) end
   end)
+  -- Every option back to how it ships; where you put the tracker and your macros stay.
+  local restore = CreateFrame("Button", nil, o, "UIPanelButtonTemplate")
+  restore:SetSize(140, 22)
+  restore:SetPoint("TOPRIGHT", -14, y)
+  restore:SetText("Restore defaults")
+  restore:SetScript("OnClick", function()
+    if InCombatLockdown() then return Say("can't change that in combat.") end
+    for k, v in pairs(defaults) do db[k] = v end
+    db.petLayout, db.summonMsg = nil, nil
+    UpdateStoneButtons()
+    Safe(UpdateNightfall)
+    Safe(UpdatePetBar)
+    Safe(UpdateMacroIcons)
+    for _, f in ipairs(refreshers) do Safe(f) end
+    Safe(RemindRefresh)
+    Say("settings restored to their defaults.")
+  end)
+  restore:SetScript("OnEnter", function(self)
+    Tip(self, "Restore defaults", "Puts every option back to how the addon ships. Where you placed the tracker "
+      .. "and the buttons on your bars stay.")
+  end)
+  restore:SetScript("OnLeave", GameTooltip_Hide)
   y = y - 34
 
   o:SetHeight(-y)
