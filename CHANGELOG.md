@@ -12,7 +12,7 @@ First release.
   - Pet 1-4: pick an ability or pet command per demon; the button follows the demon you have out.
 - Tracker: small bars that pop up only when something needs you (red missing, yellow ready to use), or every bar with time left if you prefer. Steady in combat: when the game hides buff details, each bar keeps what it last knew. Demon Armor, demon, Soul Link, weapon stone, Soulstone (who has it and time left; ends early when they use or lose it, if they're in your group and nearby), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Drag to move, lock in settings.
 - Nightfall alert: the game's purple proc art when Shadow Trance procs, at both sides of your character, in one band across the top, or both; optional sound.
-- Summon announce (off by default): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
+- Summon announce (on by default, can be turned off): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
 - Settings window in the style of Simple Session Tracker; every feature can be turned off.
 - Quiet error handling: no popups, at most a few short chat lines, details saved for bug reports.
 - Restore defaults button in the settings.

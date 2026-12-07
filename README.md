@@ -9,7 +9,7 @@ A small World of Warcraft addon with helpers for warlocks, made for WoW Forever 
 - **Summon buttons:** one per demon, casting Fel Domination first when you know it (optional); once the demon is out and Soul Link is missing, the same button casts Soul Link on your next press (optional).
 - **Nightfall alert:** purple proc art at both sides of your character when Shadow Trance procs, optional sound.
 - **Soulstone tracker:** who has your soulstone and the time left.
-- **Announce summons:** optional party or raid line when you press Ritual of Summoning (off by default).
+- **Announce summons:** optional party or raid line when you press Ritual of Summoning (on by default, can be turned off).
 - **Pet 1-4:** in the settings window, each row is one Pet button (drag its icon onto your action bar) with a drop-down per demon (Imp, Voidwalker, Succubus, Felhunter) to pick its ability or pet command. The button uses the ability for the demon you have out.
 - **Tracker:** a small stack of bars like Simple Session Tracker's timer bars, one per thing you turn on: Demon Armor, demon out, Soul Link, weapon stone, Soulstone (who has it and time left), Healthstone, Soul Shards (count of your soul bag), Infernal Stones and Demonic Figurines (these two off by default). Purple with time left when up, yellow when ready to use, red when missing. Only what needs attention shows by default. Drag to move, lock in settings.
 

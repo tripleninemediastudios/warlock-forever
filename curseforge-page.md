@@ -39,7 +39,7 @@ When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purp
 
 ### Summon announce
 
-Optional (off by default): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
+On by default (can be turned off): one party or raid line when you press Ritual of Summoning, with your own message ({target} becomes the name).
 
 ### Commands
 
