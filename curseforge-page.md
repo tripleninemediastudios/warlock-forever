@@ -31,7 +31,7 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 
 A small stack of bars, shown only when something needs your attention: red when it's missing, yellow when it's ready to use. Turn on "show everything" to keep every bar up with its time left.
 
-Demon Armor, your demon, Soul Link, weapon stone, Soulstone (who has it and the time left; ends early when they use or lose it, if they're in your group and nearby), Healthstone, Soul Shards (below a number you choose), Infernal Stones, Demonic Figurines. Each one can be turned off.
+Demon Armor, your demon, Soul Link, weapon stone, Soulstone (who has it and the time left; ends early when they use or lose it, if they're in your group and nearby), Healthstone, Soul Shards (below a number you choose), Infernal Stones and Demonic Figurines (these two off by default). Each one can be turned off.
 
 ### Nightfall alert
 
