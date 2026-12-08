@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Summon announce: choose where the line goes, party/raid chat (default) or /say. Settings, "Summoning a player".
+
 ## 1.0.1
 
 - Nightfall alert now shows in combat too. The game hides buffs from addons during a fight, so in combat the alert also watches for Shadow Bolt turning instant and the game's own proc signals; casting the instant Shadow Bolt (or 10 seconds) ends it.

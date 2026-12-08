@@ -31,7 +31,7 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = false,
   nightfall = true, nightfallSound = true, shardMin = 5,
-  ssTracker = false, summonAnnounce = true }
+  ssTracker = false, summonAnnounce = true, summonChannel = "group" }
 local db
 -- Warlocks only: on any other class the addon stays idle (no events, no deleting, no
 -- macros, no tracker) and the settings window says so. Known once the addon has loaded.
@@ -281,7 +281,7 @@ local function UpdateStoneButtons()
 end
 
 ---------------------------------------------------------------------------
--- 2d. Ritual of Summoning: optional party/raid line when you start a summon.
+-- 2d. Ritual of Summoning: optional party/raid or /say line when you start a summon.
 -- Sent from your own key press (never on its own); on by default, can be turned off.
 ---------------------------------------------------------------------------
 local RITUAL_OF_SUMMONING = 698
@@ -294,7 +294,9 @@ local function AnnounceSummon()
   local msg = db.summonMsg
   if type(msg) ~= "string" or not msg:find("%S") then msg = SUMMON_MSG_DEFAULT end
   msg = msg:gsub("{target}", function() return who end):sub(1, 255)
-  SendChatMessage(msg, IsInRaid() and "RAID" or "PARTY")
+  -- party/raid chat (default) or /say, as chosen in settings
+  local channel = db.summonChannel == "say" and "SAY" or (IsInRaid() and "RAID" or "PARTY")
+  SendChatMessage(msg, channel)
 end
 
 -- Pressing an action bar button: Drain Soul trims a full soul bag, Ritual of Summoning
@@ -1368,8 +1370,13 @@ local function BuildPanel()
 
   Section("Summoning a player")
   Hint("Ritual of Summoning pressed from your bar.")
-  Box("Announce in party or raid", "summonAnnounce", "One line in party or raid chat when you press Ritual of Summoning. "
-    .. "On by default; untick to stay quiet.")
+  Box("Announce the summon", "summonAnnounce", "One chat line when you press Ritual of Summoning: in party or "
+    .. "raid chat, or /say (pick below). On by default; untick to stay quiet.")
+  local chanDD, chanLabel = DropRow("Send to", 130, function()
+    return { { "group", "Party / raid" }, { "say", "Say (/s)" } }
+  end, function() return db.summonChannel end, function(v) db.summonChannel = v end)
+  DependsOn("summonAnnounce", chanDD, chanLabel)
+  if not chanDD then DependsOn("summonAnnounce", chanLabel) end
   do -- your own message; {target} becomes the name, empty uses the default (shown grayed)
     local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
     e:SetSize(COL_WIDTH - 24, 20)
