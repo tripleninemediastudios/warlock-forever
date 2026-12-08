@@ -282,7 +282,7 @@ end
 
 ---------------------------------------------------------------------------
 -- 2d. Ritual of Summoning: optional party/raid or /say line when you start a summon.
--- Sent from your own key press (never on its own); on by default, can be turned off.
+-- Sent from your own key press (never on its own); off by default, turn it on in settings.
 ---------------------------------------------------------------------------
 local RITUAL_OF_SUMMONING = 698
 -- Your own message (settings); {target} becomes the name. Empty: this default.
