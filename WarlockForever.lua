@@ -336,9 +336,9 @@ end
 -- 2f. Soulstone cooldown on your bar button. With no soulstone in your bags the button
 -- shows and casts Create Soulstone (its tooltip and shard count), which has no cooldown of
 -- its own. While your soulstone is on its 30-minute cooldown, a cooldown swipe is laid over
--- each bar button holding the "WLF Soulstone" macro, so the time left still shows (the
--- game's countdown numbers or OmniCC show on it like on any other button). Nothing else
--- about the button changes. Blizzard bars and LibActionButton bars (Bartender4, ElvUI).
+-- each bar button holding the "WLF Soulstone" macro, with our own time-left text. Nothing
+-- else about the button changes. Needs no other addon: works on the game's own bars, and
+-- if a LibActionButton bar addon (Bartender4, ElvUI) happens to be loaded, on its bars too.
 ---------------------------------------------------------------------------
 local QueueSoulstoneCooldown
 do
@@ -371,6 +371,17 @@ do
     return tonumber(b.action)
   end
 
+  -- Time left on the button ("29m", then seconds in the last minute). Runs only while the
+  -- swipe is up, at most once a second; hides itself when the cooldown is over.
+  local function TimeText(cd, elapsed)
+    cd.tick = (cd.tick or 0) + elapsed
+    if cd.tick < 1 then return end
+    cd.tick = 0
+    local left = (cd.finish or 0) - GetTime()
+    if left <= 0 then cd:Hide() return end
+    cd.text:SetText(left >= 60 and (math.ceil(left / 60) .. "m") or tostring(math.ceil(left)))
+  end
+
   local function Visit(b, macro, start, dur)
     local cd = overlays[b]
     local show = false
@@ -385,10 +396,19 @@ do
       if not cd then
         cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
         cd:SetAllPoints(b.icon or b)
+        -- Our own time-left text, so it shows with no other addon and whatever the game's
+        -- countdown setting is. Cooldown-text addons are told to skip this one (no double text).
+        cd.noCooldownCount = true
+        if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+        cd.text = cd:CreateFontString(nil, "OVERLAY")
+        cd.text:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE")
+        cd.text:SetPoint("CENTER", 0, 0)
+        cd:SetScript("OnUpdate", Guard("soulstone cooldown", TimeText))
         overlays[b] = cd
       end
       cd:SetFrameLevel(b:GetFrameLevel() + 2)
       cd:SetCooldown(start, dur)
+      cd.finish, cd.tick = start + dur, 1 -- 1: write the text on the next frame
       cd:Show()
     elseif cd and cd:IsShown() then
       cd:Hide()
