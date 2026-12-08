@@ -599,7 +599,8 @@ local PET_EMPTY_POOL = { "Spell_Nature_RemoveDisease", "Ability_Creature_Poison_
   "inv_inscription_tarotundeath", "spell_deathknight_unholypresence", "achievement_boss_ladydeathwhisper",
   "spell_deathknight_strangulate", "spell_shadow_deathsembrace", "spell_shadow_devouringplague",
   "spell_shadow_demonicempathy", "spell_shadow_skull", "spell_fire_totemofwrath", "spell_fire_lavaspawn",
-  "inv_misc_firedancer_01", "spell_frost_frostarmor", "ability_warlock_demonicempowerment" }
+  "inv_misc_firedancer_01", "spell_frost_frostarmor", "ability_warlock_demonicempowerment",
+  "spell_shadow_auraofdarkness" } -- the last one: the Felhunter's Paranoia
 local petEmpty = {}
 -- Icons for picks while that demon isn't out: the one remembered from when it was, else these.
 local CHOICE_ICONS = {
