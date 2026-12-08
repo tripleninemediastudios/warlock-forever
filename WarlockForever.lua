@@ -396,16 +396,14 @@ do
       if not cd then
         cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
         cd:SetAllPoints(b.icon or b)
-        -- Time left: OmniCC draws it when loaded (matches your other buttons); otherwise our
-        -- own text, so it never needs another addon or the game's countdown setting.
+        -- Our own time-left text, so it shows with no other addon and whatever the game's
+        -- countdown setting is. Cooldown-text addons are told to skip this one (no double text).
+        cd.noCooldownCount = true
         if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
-        if not OmniCC then
-          cd.noCooldownCount = true -- any other cooldown-text addon: skip it, no double text
-          cd.text = cd:CreateFontString(nil, "OVERLAY")
-          cd.text:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE")
-          cd.text:SetPoint("CENTER", 0, 0)
-          cd:SetScript("OnUpdate", Guard("soulstone cooldown", TimeText))
-        end
+        cd.text = cd:CreateFontString(nil, "OVERLAY")
+        cd.text:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE")
+        cd.text:SetPoint("CENTER", 0, 0)
+        cd:SetScript("OnUpdate", Guard("soulstone cooldown", TimeText))
         overlays[b] = cd
       end
       cd:SetFrameLevel(b:GetFrameLevel() + 2)

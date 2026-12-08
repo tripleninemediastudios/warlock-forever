@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Soulstone button: with no soulstone in your bags while your soulstone is on its 30-minute cooldown, the button still shows and casts Create Soulstone (tooltip and shard count too), and now also shows the cooldown swipe and the time left. Needs no other addon; if you use them, Bartender4 and ElvUI bars get it too and OmniCC draws the timer.
+- Soulstone button: with no soulstone in your bags while your soulstone is on its 30-minute cooldown, the button still shows and casts Create Soulstone (tooltip and shard count too), and now also shows the cooldown swipe and its own time-left text. Needs no other addon (also works on Bartender4 and ElvUI bars if you use them).
 
 ## 1.0.1
 
