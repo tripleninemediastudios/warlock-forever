@@ -347,6 +347,7 @@ do
   local LABS = { "LibActionButton-1.0", "LibActionButton-1.0-ElvUI" }
   local overlays = {} -- [bar button] = our Cooldown frame on it
   local GetCD = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+  local MACRO_NAME = "WLF Soulstone" -- the macro the settings window makes for this button
 
   -- start, duration (on the GetTime clock) of your soulstone cooldown, or nil when ready
   local function Remaining()
@@ -388,8 +389,11 @@ do
     if start then
       local slot = SlotOf(b)
       if slot then
-        local kind, id = GetActionInfo(slot)
-        show = kind == "macro" and not Hidden(id) and id == macro
+        -- By name: for a macro showing a spell, this client gives the spell's ID here, not
+        -- the macro's index, so the index can't be compared.
+        local kind = GetActionInfo(slot)
+        local name = kind == "macro" and GetActionText(slot)
+        show = name and not Hidden(name) and name == MACRO_NAME or false
       end
     end
     if show then
@@ -417,7 +421,7 @@ do
 
   local function Update()
     if not (isLock and db) then return end
-    local macro = GetMacroIndexByName("WLF Soulstone")
+    local macro = GetMacroIndexByName(MACRO_NAME)
     local start, dur
     -- only while the button would create one: with a soulstone in your bags the button
     -- shows the item, and the game draws its cooldown itself
