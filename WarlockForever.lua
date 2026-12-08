@@ -1020,10 +1020,40 @@ local function SoulstoneHeld()
   if stone:GetAttribute("type") ~= "item" then return nil end
   return tonumber((stone:GetAttribute("item") or ""):match("%d+"))
 end
+-- No soulstone in your bags but it's on its 30-minute cooldown: the macro shows the soulstone
+-- you'd make (still casting Create Soulstone), so the bar button draws the game's own cooldown
+-- swipe and time left. When the cooldown ends the macro goes back to Create Soulstone.
+local ssCooldown = { refresh = nil, timer = nil } -- refresh: the macro update, set further down
+local function SoulstoneLeft()
+  local left = 0
+  if db and db.ssUsedAt then left = SOULSTONE_TIME - (time() - db.ssUsedAt) end
+  local getCD = C_Container and C_Container.GetItemCooldown or GetItemCooldown
+  for _, s in ipairs(SOULSTONES) do
+    local start, dur = getCD(s[1])
+    if start and dur and start > 0 and dur > 0 then left = math.max(left, start + dur - GetTime()) end
+  end
+  return left
+end
+local function SoulstoneCooldownItem()
+  if SoulstoneHeld() then return nil end
+  local left = SoulstoneLeft()
+  if left <= 0 then return nil end
+  if not ssCooldown.timer and ssCooldown.refresh then -- switch back once it's over (out of combat)
+    ssCooldown.timer = C_Timer.NewTimer(left + 1, function()
+      ssCooldown.timer = nil
+      Safe(ssCooldown.refresh)
+    end)
+  end
+  for _, s in ipairs(SOULSTONES) do
+    if Known(s[2]) then return s[1] end -- the best one you can make
+  end
+end
 
 local ACTIONS = {
   { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
-    body = function() return StateLine(SoulstoneHeld(), SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone") end,
+    body = function()
+      return StateLine(SoulstoneHeld() or SoulstoneCooldownItem(), SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone")
+    end,
     icon = function()
       local t = stone:GetAttribute("type")
       if t == "item" then return GetItemIcon(tonumber((stone:GetAttribute("item") or ""):match("%d+"))) end
@@ -1145,6 +1175,7 @@ local function UpdateMacroIcons()
     end
   end
 end
+ssCooldown.refresh = UpdateMacroIcons -- the Soulstone macro goes back to Create when its cooldown ends
 
 ---------------------------------------------------------------------------
 -- Settings window (/wlf): its own small window in the same flat style as
