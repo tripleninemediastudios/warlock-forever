@@ -55,7 +55,7 @@ When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purp
 
 ### Summon announce
 
-Off by default: turn it on and casting Ritual of Summoning sends one chat line saying who you're summoning, in party/raid chat or /say. Write your own message if you like ({target} is replaced with their name).
+Off by default: turn it on and casting Ritual of Summoning sends one chat line saying who you're summoning, in party/raid chat (once the summon goes off) or /say (on the key press). Write your own message if you like ({target} is replaced with their name).
 
 ### Commands
 

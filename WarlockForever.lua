@@ -287,15 +287,21 @@ end
 local RITUAL_OF_SUMMONING = 698
 -- Your own message (settings); {target} becomes the name. Empty: this default.
 local SUMMON_MSG_DEFAULT = "Summoning {target}, please help click the portal."
-local function AnnounceSummon()
-  if not (isLock and db and db.summonAnnounce) or not IsInGroup() then return end
+-- Party/raid chat (default) waits until the summon really goes off, so a failed or cancelled
+-- cast sends nothing. /say goes out on the key press: outside instances the game lets an addon
+-- /say only during a key press.
+local function SummonSay() return db and db.summonChannel == "say" end
+-- who you're summoning: your target when you pressed it
+local function SummonTarget()
   local who = UnitExists("target") and UnitName("target")
   if not who or Hidden(who) then who = "your target" end
+  return who
+end
+local function AnnounceSummon(who, channel)
+  if not (isLock and db and db.summonAnnounce) or not IsInGroup() then return end
   local msg = db.summonMsg
   if type(msg) ~= "string" or not msg:find("%S") then msg = SUMMON_MSG_DEFAULT end
   msg = msg:gsub("{target}", function() return who end):sub(1, 255)
-  -- party/raid chat (default) or /say, as chosen in settings
-  local channel = db.summonChannel == "say" and "SAY" or (IsInRaid() and "RAID" or "PARTY")
   SendChatMessage(msg, channel)
 end
 
@@ -308,7 +314,7 @@ if UseAction then
       local id = ActionSpell(slot)
       if not id then return end
       if DRAIN_SOUL[id] then TrimShards() end
-      if id == RITUAL_OF_SUMMONING then AnnounceSummon() end
+      if id == RITUAL_OF_SUMMONING and SummonSay() then AnnounceSummon(SummonTarget(), "SAY") end
     end)
   end)
 end
@@ -1402,8 +1408,8 @@ local function BuildPanel()
 
   Section("Summoning a player")
   Hint("When you cast Ritual of Summoning from your bar.")
-  Box("Announce summons", "summonAnnounce", "Sends one chat line saying who you're summoning, in party/raid "
-    .. "chat or /say (choose below). Off by default.")
+  Box("Announce summons", "summonAnnounce", "Sends one chat line saying who you're summoning. Party/raid: once the summon goes off (a failed or cancelled cast sends nothing). /say: when you press it, as the game only lets addons /say on a key press outside instances. "
+    .. "Choose below. Off by default.")
   local chanDD, chanLabel = DropRow("Send to", 130, function()
     return { { "group", "Party / raid" }, { "say", "Say (/s)" } }
   end, function() return db.summonChannel end, function(v) db.summonChannel = v end)
@@ -1801,13 +1807,24 @@ events:SetScript("OnEvent", function(self, event, arg1)
 end)
 GuardScripts(events, "events")
 
--- Your own casts: the Soulstone tracker learns who you put your soulstone on.
+-- Your own casts: the Soulstone tracker learns who you put your soulstone on, and the summon
+-- announce (party/raid) waits for Ritual of Summoning to go off.
 -- SENT gives the target's name, SUCCEEDED confirms the cast went off.
 local casts = CreateFrame("Frame")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4)
   if not isLock then return end
+  local summonID = event == "UNIT_SPELLCAST_SENT" and a4 or a3
+  if not Hidden(summonID) and summonID == RITUAL_OF_SUMMONING then
+    if event == "UNIT_SPELLCAST_SENT" then
+      self.summonWho, self.summonAt = SummonTarget(), GetTime() -- who, as you pressed it
+    elseif self.summonWho and GetTime() - self.summonAt < 30 then
+      if not SummonSay() then AnnounceSummon(self.summonWho, IsInRaid() and "RAID" or "PARTY") end
+      self.summonWho = nil
+    end
+    return
+  end
   if event == "UNIT_SPELLCAST_SENT" then
     local target, spellID = a2, a4
     if Hidden(spellID) or not SOULSTONE_USE[spellID] then return end
