@@ -1140,6 +1140,7 @@ local TIPS = {
     intro = "Small jobs that make the whole run smoother.",
     bullets = {
       { "Soulstone the healer.", "Before big pulls, and recast every 30 minutes." },
+      { "Soulstone yourself before you log out.", "The buff is still on you when you log back in, and if you were gone 30 minutes or more the cooldown is ready again." },
       { "Healthstones for everyone.", "They don't share the potion cooldown, so players can use both." },
       { "Take one out.", "Banish holds a demon or elemental; Enslave Demon turns a demon to your side for a while." },
       { "Summoning.", "The person must be in your group, and two other members click the portal." },
