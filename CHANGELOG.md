@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Summon announce: choose where the line goes, party/raid chat (default) or /say. Settings, "Summoning a player".
+- Summon announce: now off by default (turn it on in settings, "Summoning a player"), and you can choose where the line goes: party/raid chat or /say. Clearer wording, and the default message asks people to help click the portal. If you already have it on, it stays on.
 
 ## 1.0.1
 

@@ -31,7 +31,7 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = false,
   nightfall = true, nightfallSound = true, shardMin = 5,
-  ssTracker = false, summonAnnounce = true, summonChannel = "group" }
+  ssTracker = false, summonAnnounce = false, summonChannel = "group" }
 local db
 -- Warlocks only: on any other class the addon stays idle (no events, no deleting, no
 -- macros, no tracker) and the settings window says so. Known once the addon has loaded.
@@ -286,7 +286,7 @@ end
 ---------------------------------------------------------------------------
 local RITUAL_OF_SUMMONING = 698
 -- Your own message (settings); {target} becomes the name. Empty: this default.
-local SUMMON_MSG_DEFAULT = "Summoning {target}, please click the portal."
+local SUMMON_MSG_DEFAULT = "Summoning {target}, please help click the portal."
 local function AnnounceSummon()
   if not (isLock and db and db.summonAnnounce) or not IsInGroup() then return end
   local who = UnitExists("target") and UnitName("target")
@@ -1369,9 +1369,9 @@ local function BuildPanel()
   Gap()
 
   Section("Summoning a player")
-  Hint("Ritual of Summoning pressed from your bar.")
-  Box("Announce the summon", "summonAnnounce", "One chat line when you press Ritual of Summoning: in party or "
-    .. "raid chat, or /say (pick below). On by default; untick to stay quiet.")
+  Hint("When you cast Ritual of Summoning from your bar.")
+  Box("Announce summons", "summonAnnounce", "Sends one chat line saying who you're summoning, in party/raid "
+    .. "chat or /say (choose below). Off by default.")
   local chanDD, chanLabel = DropRow("Send to", 130, function()
     return { { "group", "Party / raid" }, { "say", "Say (/s)" } }
   end, function() return db.summonChannel end, function(v) db.summonChannel = v end)
@@ -1402,7 +1402,7 @@ local function BuildPanel()
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEscapePressed", function(self) self:SetText(db.summonMsg or "") self:ClearFocus() end)
     e:SetScript("OnEnter", function(self)
-      Tip(self, "Summon message", "Your own line. {target} becomes the name of who you're summoning. "
+      Tip(self, "Summon message", "Write your own line. {target} is replaced with the name of who you're summoning. "
         .. "Leave it empty to use: " .. SUMMON_MSG_DEFAULT)
     end)
     e:SetScript("OnLeave", GameTooltip_Hide)
@@ -1411,7 +1411,7 @@ local function BuildPanel()
     y = y - 22
     local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     h:SetPoint("TOPLEFT", x + 26, y)
-    h:SetText("{target} becomes their name. Empty: the default.")
+    h:SetText("{target} = their name. Leave empty for the default.")
     DependsOn("summonAnnounce", h)
     y = y - 16
   end
