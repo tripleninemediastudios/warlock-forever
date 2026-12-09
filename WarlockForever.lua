@@ -246,6 +246,14 @@ for _, s in ipairs(STONE_BUTTONS) do
   s.button:RegisterForClicks("AnyDown", "AnyUp") -- a macro /click is an up-click
 end
 
+-- The create spell's name from the game (any client language), or nil.
+local function StoneSpellName(id)
+  local fn = C_Spell and C_Spell.GetSpellName
+  local name = fn and fn(id)
+  if type(name) ~= "string" or name == "" or Hidden(name) then return nil end
+  return name
+end
+
 local function UpdateStoneButton(s)
   local b = s.button
   b:SetAttribute("item", nil)
@@ -267,9 +275,26 @@ local function UpdateStoneButton(s)
   end
   for _, r in ipairs(s.ranks) do
     if Known(r[1]) then
-      b:SetAttribute("type", "spell")
-      b:SetAttribute("spell", r[1])
       s.icon = GetSpellTexture(r[1])
+      -- The game locks this button in combat, so it can't switch to "use" when you make a
+      -- stone mid-fight. So "create" also uses the stone once you have one: the create line
+      -- fails while you hold one (each stone is unique), then the /use lines fire. With none,
+      -- the create goes off and the /use lines find nothing. Out of combat the bag update
+      -- switches the button to plain "use" as before. "()" ends the name, so "(Major)" isn't
+      -- read as a rank.
+      local name = StoneSpellName(r[1])
+      if not name then -- no name to /cast: plain spell, as before
+        b:SetAttribute("type", "spell")
+        b:SetAttribute("spell", r[1])
+        return
+      end
+      local lines = { "/cast " .. name .. "()" }
+      for k = 2, #r do lines[#lines + 1] = "/use item:" .. r[k] end
+      -- Spellstone / Firestone: put it on your weapon. Combat only, so out of combat a press
+      -- never fires a weapon's own on-use effect.
+      if s.apply then lines[#lines + 1] = "/use [combat] 16" end
+      b:SetAttribute("type", "macro")
+      b:SetAttribute("macrotext", table.concat(lines, "\n"))
       return
     end
   end
