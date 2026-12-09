@@ -1029,7 +1029,7 @@ end
 -- No soulstone in your bags but it's on its 30-minute cooldown: the macro shows the soulstone
 -- you'd make (still casting Create Soulstone), so the bar button draws the game's own cooldown
 -- swipe and time left. When the cooldown ends the macro goes back to Create Soulstone.
-local ssCooldown = { refresh = nil, timer = nil } -- refresh: the macro update, set further down
+local ssCooldown = { refresh = nil, timer = nil, combat = false } -- refresh: the macro update, set further down
 local function SoulstoneLeft()
   local left = 0
   if db and db.ssUsedAt then left = SOULSTONE_TIME - (time() - db.ssUsedAt) end
@@ -1054,11 +1054,30 @@ local function SoulstoneCooldownItem()
     if Known(s[2]) then return s[1] end -- the best one you can make
   end
 end
+-- the soulstone your best Create Soulstone makes (its item ID), or nil
+local function SoulstoneBest()
+  for _, s in ipairs(SOULSTONES) do
+    if Known(s[2]) then return s[1] end
+  end
+end
+
+-- In combat the game won't let an addon change a macro or a secure button, so a stone you make
+-- mid-fight couldn't be used from the button until combat ended. Combat form: set just as combat
+-- starts (the last moment changes are allowed) when you have no soulstone. The button shows the
+-- soulstone you'd make (count 0, then 1 once made, with its cooldown), and a press uses that
+-- stone if you have it, else makes one. Back to normal when combat ends.
+local function SoulstoneCombatBody()
+  if not ssCooldown.combat or SoulstoneHeld() then return nil end
+  local id = SoulstoneBest()
+  if not id then return nil end
+  return "#showtooltip item:" .. id .. "\n/use item:" .. id .. "\n" .. ClickBody("WarlockForeverSoulstone")
+end
 
 local ACTIONS = {
   { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
     body = function()
-      return StateLine(SoulstoneHeld() or SoulstoneCooldownItem(), SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone")
+      return SoulstoneCombatBody()
+        or (StateLine(SoulstoneHeld() or SoulstoneCooldownItem(), SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone"))
     end,
     icon = function()
       local t = stone:GetAttribute("type")
@@ -1780,7 +1799,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:Hide()
       return -- not a warlock: nothing else is listened to, nothing runs
     end
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
       self:RegisterEvent(e)
@@ -1792,6 +1811,13 @@ events:SetScript("OnEvent", function(self, event, arg1)
     if arg1 == "player" then Safe(UpdateNightfall) end -- right away: a proc should show at once
     if arg1 == "player" and not UnitExists("pet") then QueueMacros() end -- a sacrifice changes the Pet icons
     QueueReminders()
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    -- combat starts: the last moment macros can change. Soulstone combat form (see SoulstoneCombatBody)
+    ssCooldown.combat = true
+    Safe(UpdateMacroIcons)
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    ssCooldown.combat = false
+    RefreshAll()
   elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()
   elseif event == "BAG_UPDATE_DELAYED" then
