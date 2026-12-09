@@ -181,6 +181,75 @@ local function TrimShards()
   end
 end
 
+-- Stray Soul Shards: ones that landed in your backpack or other normal bags while the soul
+-- bag was full. Drain Soul can't clear them (its one delete per key press goes to the soul
+-- bag), so the "Stray shards" button handles one per press: with room in a soul bag the shard
+-- is moved in, with the soul bag full it is deleted. Only carried bags (never the bank), never
+-- a soul bag, never anything but a Soul Shard; when any bag's type is hidden, nothing happens.
+local Stray = { busyUntil = 0 }
+do
+  local BACKPACK = 0
+  local function OnCursorIsShard()
+    local kind, id = GetCursorInfo()
+    return kind == "item" and not Hidden(id) and id == SHARD_ID
+  end
+  local function FreeSlot(bag)
+    for slot = 1, C.GetContainerNumSlots(bag) do
+      if C.GetContainerItemID(bag, slot) == nil then return slot end
+    end
+  end
+  function Stray.Run()
+    if not (isLock and db) or GetCursorInfo() then return end
+    if GetTime() < Stray.busyUntil then return end
+    Stray.busyUntil = GetTime() + 0.3 -- the same press (key down and up)
+    local soulBag, normal, hasSoul = nil, {}, false
+    for bag = BACKPACK, LAST_BAG do
+      if C.GetContainerNumSlots(bag) > 0 then
+        local soul, free, known = IsSoulBag(bag)
+        if not known then return end -- a bag's type is hidden right now: do nothing at all
+        if soul then
+          hasSoul = true
+          if free > 0 and not soulBag then soulBag = bag end
+        else
+          normal[#normal + 1] = bag
+        end
+      end
+    end
+    if not hasSoul then return Say("no soul bag equipped: stray shards are left alone.") end
+    local strays, fromBag, fromSlot = 0, nil, nil
+    for _, bag in ipairs(normal) do
+      for slot = 1, C.GetContainerNumSlots(bag) do
+        local id = C.GetContainerItemID(bag, slot)
+        if not Hidden(id) and id == SHARD_ID then
+          strays = strays + 1
+          if not fromBag then fromBag, fromSlot = bag, slot end
+        end
+      end
+    end
+    if not fromBag then return Say("no stray Soul Shards: every shard is in your soul bag.") end
+    C.PickupContainerItem(fromBag, fromSlot)
+    if not OnCursorIsShard() then ClearCursor() return end -- not a shard after all: put it back
+    local done
+    if soulBag then
+      local slot = FreeSlot(soulBag)
+      if slot then C.PickupContainerItem(soulBag, slot) end
+      if GetCursorInfo() then ClearCursor() return end -- couldn't place it: put it back
+      done = "moved 1 stray Soul Shard into your soul bag"
+      TrimLog("stray moved", fromBag, fromSlot)
+    else
+      DeleteCursorItem()
+      if GetCursorInfo() then ClearCursor() return end -- the game refused: put it back
+      done = "soul bag full, deleted 1 stray Soul Shard"
+      TrimLog("stray deleted", fromBag, fromSlot)
+    end
+    Stray.busyUntil = GetTime() + 1.5 -- until the bag has updated
+    Say(done .. (strays > 1 and (" (" .. (strays - 1) .. " left, press again).") or "."))
+  end
+  Stray.button = CreateFrame("Button", "WarlockForeverStrayShards", UIParent)
+  Stray.button:RegisterForClicks("AnyDown", "AnyUp")
+  Stray.button:SetScript("OnClick", function() Safe(Stray.Run) end)
+end
+
 -- Drain Soul from any action bar button (the spell itself or your own macro) also
 -- trims, in the same key press. The hook runs after the game's own UseAction.
 local DRAIN_SOUL = { [1120] = true, [8288] = true, [8289] = true, [11675] = true }
@@ -1088,6 +1157,10 @@ for i = 1, PET_BUTTONS do
   ACTIONS[#ACTIONS + 1] = a
   PET_ACTIONS[i] = a
 end
+-- Stray shards: one press moves (or, with the soul bag full, deletes) one Soul Shard from your other bags
+Stray.action = { key = "stray", label = "Strays", macro = "WLF Stray Shards",
+  body = "/click WarlockForeverStrayShards", icon = function() return GetItemIcon(SHARD_ID) end }
+ACTIONS[#ACTIONS + 1] = Stray.action
 
 local function MacroIcon(a) return a.icon() or "INV_Misc_QuestionMark" end
 -- The macro's name is a blank space so no text shows on your action button. Each one is
@@ -1371,6 +1444,9 @@ local function BuildPanel()
     .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item "
     .. "or any other bag.")
   DependsOn("shardTrim", Box("Chat line when a shard is deleted", "announce", nil, 18))
+  Hint("Stray shards: drag this onto your bar. Each press moves one Soul Shard from your other bags into the "
+    .. "soul bag, or deletes it when the soul bag is full (one per press: the game allows one delete per key press).")
+  DragRow({ Stray.action })
   Hint("Tip: put Rank 1 Drain Soul from your spellbook on your bar. Same shard for much less mana, and "
     .. "Shard Trim works with every rank.")
   Gap()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stray shards button (settings, Soul Shards): drag it onto your bar. Each press handles one Soul Shard that ended up in your backpack or other bags: it is moved into your soul bag when there is room, or deleted when the soul bag is full. Never the bank, never anything but a Soul Shard.
+
 - Summon announce: now off by default (turn it on in settings, "Summoning a player"), and you can choose where the line goes: party/raid chat or /say. Party/raid chat waits until the summon goes off, so a failed or cancelled cast sends nothing; /say is sent on the key press (the game only allows addon /say on a key press outside instances). Clearer wording, and the default message asks people to help click the portal. If you already have it on, it stays on.
 
 ## 1.0.1
