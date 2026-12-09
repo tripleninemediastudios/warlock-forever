@@ -1376,7 +1376,7 @@ local function BuildPanel()
   Gap()
 
   Section("Summoning a player")
-  Hint("When you cast Ritual of Summoning from your bar.")
+  Hint("When you cast Ritual of Summoning (/say: from an action bar).")
   Box("Announce summons", "summonAnnounce", "Sends one chat line saying who you're summoning. Party/raid: once the summon goes off (a failed or cancelled cast sends nothing). /say: when you press it, as the game only lets addons /say on a key press outside instances. "
     .. "Choose below. Off by default.")
   local chanDD, chanLabel = DropRow("Send to", 130, function()
