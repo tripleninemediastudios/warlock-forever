@@ -728,6 +728,41 @@ end
 -- Your demon sacrificed (Voidwalker's Sacrifice, any rank): no demon out on purpose for a while.
 local SACRIFICE = { [7812] = true, [19438] = true, [19440] = true, [19441] = true, [19442] = true, [19443] = true }
 local sacrificedAt = 0
+-- Is a demon out and alive? true / false, or nil when the game won't say. In a fight the game may
+-- hide the pet's state from addons; then whether your pet action bar is up tells.
+local function Probe() -- TEMPORARY (test build only): what the game hides in a fight; removed before release
+  if not (db and InCombatLockdown()) then return end
+  db.probe = db.probe or {}
+  local function Seen(v) if Hidden(v) then return "hidden" end return tostring(v) end
+  local pe = {}
+  pe.exists = Seen(UnitExists("pet"))
+  pe.dead = Seen(UnitIsDead("pet"))
+  local ok, ui = pcall(HasPetUI)
+  pe.petUI = ok and Seen(ui) or "error"
+  pe.family = Seen(UnitCreatureFamily("pet"))
+  pe.health = Seen(UnitHealth("pet"))
+  pe.buffs = PlayerBuffs and (PlayerBuffs() == nil and "nil" or "list") or "?"
+  pe.when = date("%H:%M:%S")
+  table.insert(db.probe, 1, pe)
+  for i = #db.probe, 31, -1 do db.probe[i] = nil end
+end
+local function DemonOut()
+  pcall(Probe)
+  local exists = UnitExists("pet")
+  if Hidden(exists) then
+    local ok, ui = pcall(HasPetUI)
+    if not ok or Hidden(ui) then return nil end
+    return ui and true or false
+  end
+  if not exists then return false end
+  local dead = UnitIsDead("pet")
+  if Hidden(dead) then
+    local ok, ui = pcall(HasPetUI)
+    if not ok or Hidden(ui) then return nil end
+    return ui and true or false
+  end
+  return not dead
+end
 local demonWasOut = false -- last seen with buffs readable: a demon out (not sacrificed)
 
 local function Clock(sec)
@@ -768,31 +803,33 @@ local REMINDERS = {
       local a = HasAny(b, 706, 687)
       if a then return Timed(a) end
       -- in a fight the game leaves some buffs out of the list: not seeing it isn't proof
-      if InFight() then return "?" end
+      if InCombatLockdown() then return "?" end
       return "bad", 1, "Missing"
     end },
   { key = "rPet", label = "Demon", icon = function() return GetSpellTexture(688) end,
     eval = function(b)
       if not Known(688) then return end
       -- whether a demon is out needs no buffs: this bar follows the fight too
-      if UnitExists("pet") and not UnitIsDead("pet") then
+      local out = DemonOut()
+      if out == nil then return "?" end
+      if out then
         demonWasOut = true
         local fam = UnitCreatureFamily("pet")
         return "ok", 1, (not Hidden(fam) and fam) or "Out"
       end
       if IsMounted() or GetTime() - sacrificedAt < 30 then demonWasOut = false return end -- on purpose
       if b and HasAny(b, 18789, 18790, 18791, 18792) then demonWasOut = false return end -- Demonic Sacrifice
-      if b and not InFight() then return "bad", 1, "None out" end
+      if b and not InCombatLockdown() then return "bad", 1, "None out" end
       -- buffs hidden: your demon died or left during the fight; otherwise keep what it showed
       if demonWasOut then return "bad", 1, "None out" end
       return "?"
     end },
   { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
     eval = function(b)
-      if not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
+      if not Known(19028) or not DemonOut() then return end
       if not b then return "?" end -- hidden in combat: keep what it showed, never guess
       if HasAny(b, 19028) then return "ok", 1, "On" end
-      if InFight() then return "?" end -- in a fight the list can leave it out: not proof it's gone
+      if InCombatLockdown() then return "?" end -- in a fight the list can leave it out: not proof it's gone
       return "bad", 1, "Missing"
     end },
   { key = "rWeapon", label = "Weapon stone",
@@ -2163,7 +2200,7 @@ local reminderQueued = false
 local function QueueReminders()
   if reminderQueued or not (isLock and db and db.reminders) then return end
   reminderQueued = true
-  C_Timer.After(0.2, function()
+  C_Timer.After(InCombatLockdown() and 0.05 or 0.2, function()
     reminderQueued = false
     Safe(UpdateReminders)
   end)
@@ -2182,6 +2219,12 @@ do
   local ARMOR_TIME = 30 * 60
   local function Row(key) for _, r in ipairs(REMINDERS) do if r.key == key then return r end end end
   f:SetScript("OnEvent", Guard("sacrifice", function(_, _, unit, _, spellID)
+    if db and InCombatLockdown() then -- TEMPORARY probe (test build only): are cast IDs hidden in a fight?
+      db.probeCast = db.probeCast or {}
+      table.insert(db.probeCast, 1, { unit = tostring(unit), id = Hidden(spellID) and "hidden" or tostring(spellID),
+        when = date("%H:%M:%S") })
+      for i = #db.probeCast, 21, -1 do db.probeCast[i] = nil end
+    end
     if Hidden(spellID) then return end
     if SACRIFICE[spellID] or spellID == 18788 then
       sacrificedAt = GetTime()
@@ -2214,7 +2257,7 @@ end
 local trackTicks = 0
 C_Timer.NewTicker(1, function()
   trackTicks = trackTicks + 1
-  if timedShown or InFight() or trackTicks % 5 == 0 then QueueReminders() end -- every second in a fight
+  if timedShown or InCombatLockdown() or trackTicks % 5 == 0 then QueueReminders() end -- every second in a fight
   if trackTicks % 5 == 0 then SB.Queue() end -- a weapon stone or soulstone cooldown running out
 end)
 
@@ -2253,6 +2296,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
       self:RegisterEvent(e)
     end
     self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
+    self:RegisterUnitEvent("UNIT_HEALTH", "pet") -- your demon dying shows on the Demon bar at once
     self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
     RefreshAll()
   elseif event == "UNIT_AURA" then
@@ -2260,6 +2304,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
     if arg1 == "player" and not UnitExists("pet") then QueueMacros() end -- a sacrifice changes the Pet icons
     QueueReminders()
     SB.Queue()
+  elseif event == "UNIT_HEALTH" then
+    if DemonOut() == false then Safe(UpdateReminders) end -- at once, no batching
   elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()
     SB.Queue()
