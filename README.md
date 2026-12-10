@@ -5,7 +5,7 @@ A small World of Warcraft addon with helpers for warlocks, made for WoW Forever 
 ## Features
 - **Shard Trim:** when you cast Drain Soul (any rank) from an action bar and your soul bag is full, deletes the Soul Shard in its last slot in that same press, so the new shard has room. Never touches any other bag or the bank. Tip in settings: put Rank 1 Drain Soul from the spellbook on your bar.
 - **Soulstone button:** uses your soulstone if you have one, otherwise casts your best Create Soulstone.
-- **Healthstone, Spellstone, Firestone buttons:** use the one you have (Spellstone and Firestone are applied straight to your main-hand weapon in the same press), or create your best rank. With a stone the button shows the stone (bright when ready, its cooldown and tooltip); without one, the Create spell with your Soul Shard count.
+- **Healthstone, Spellstone, Firestone buttons:** click to use the stone (Spellstone and Firestone are applied straight to your main-hand weapon in the same press), right-click or Shift-click to create your best rank. Works the same in combat, so a stone made mid-fight can be used right away. The button always shows the stone: bright when you have one, its cooldown and tooltip.
 - **Nightfall alert:** purple proc art around your character when Shadow Trance procs (both sides, across the top, or both), optional sound.
 - **Soulstone tracker:** who has your soulstone and the time left (optional, off by default).
 - **Announce summons:** optional chat line saying who you're summoning when you cast Ritual of Summoning, in party/raid chat or /say (off by default).

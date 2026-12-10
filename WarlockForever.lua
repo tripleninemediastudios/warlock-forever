@@ -232,20 +232,26 @@ end
 -- switched out of combat.
 ---------------------------------------------------------------------------
 local STONE_BUTTONS = {
-  { key = "healthstone", name = "WarlockForeverHealthstone", label = "Healthstone",
+  { key = "healthstone", name = "WLFHealthstone", old = "WarlockForeverHealthstone", label = "Healthstone",
     ranks = { -- best first: { create spell, item IDs (plain, Improved Healthstone 1/2) }
       { 11730, 9421, 19012, 19013 }, { 11729, 5510, 19010, 19011 }, { 5699, 5509, 19008, 19009 },
       { 6202, 5511, 19006, 19007 }, { 6201, 5512, 19004, 19005 } } },
-  { key = "spellstone", name = "WarlockForeverSpellstone", label = "Spellstone", apply = true,
+  { key = "spellstone", name = "WLFSpellstone", old = "WarlockForeverSpellstone", label = "Spellstone", apply = true,
     ranks = { { 17728, 13603 }, { 17727, 13602 }, { 2362, 5522 } } },
-  { key = "firestone", name = "WarlockForeverFirestone", label = "Firestone", apply = true,
+  { key = "firestone", name = "WLFFirestone", old = "WarlockForeverFirestone", label = "Firestone", apply = true,
     ranks = { { 17953, 13701 }, { 17952, 13700 }, { 17951, 13699 }, { 6366, 1254 } } },
 }
 for _, s in ipairs(STONE_BUTTONS) do
   s.button = CreateFrame("Button", s.name, UIParent, "SecureActionButtonTemplate")
   s.button:RegisterForClicks("AnyDown", "AnyUp") -- a macro /click is an up-click
+  _G[s.old] = s.button -- the 1.0 name still works in your own macros (the short one keeps ours under 255 letters)
 end
 
+-- Two jobs on one button, both set out of combat, so nothing has to change during a fight
+-- (the game locks buttons and macros in combat): a left-click uses the stone, a right-click
+-- makes one. The bar macro sends a right-click when you right-click it or hold Shift.
+-- Use: the stone you hold, else your best rank's stone by name (a Healthstone made with the
+-- Improved Healthstone talent has its own item, same name), so one made mid-fight works too.
 local function UpdateStoneButton(s)
   local b = s.button
   b:SetAttribute("item", nil)
@@ -253,26 +259,30 @@ local function UpdateStoneButton(s)
   b:SetAttribute("type", nil)
   b:SetAttribute("macrotext", nil)
   s.icon, s.have, s.itemID = nil, false, nil
+  local use, create
   for _, r in ipairs(s.ranks) do
     for k = 2, #r do
-      if GetItemCount(r[k]) > 0 then
-        b:SetAttribute("type", "item")
-        b:SetAttribute("item", "item:" .. r[k])
-        s.have = true -- Spellstone / Firestone: the bar macro then puts it on your weapon (/use 16)
-        s.itemID = r[k]
-        s.icon = GetItemIcon(r[k])
-        return
-      end
+      if not use and GetItemCount(r[k]) > 0 then use = r[k]; s.have = true end
     end
   end
   for _, r in ipairs(s.ranks) do
-    if Known(r[1]) then
-      b:SetAttribute("type", "spell")
-      b:SetAttribute("spell", r[1])
-      s.icon = GetSpellTexture(r[1])
-      return
-    end
+    if Known(r[1]) then create = r; break end
   end
+  if not use and create then use = create[2] end
+  if use then
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(use)
+    if type(name) ~= "string" or name == "" or Hidden(name) or s.have then name = "item:" .. use end
+    if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(use) end
+    b:SetAttribute("*type1", "item")
+    b:SetAttribute("*item1", name)
+    s.itemID = use -- the bar macro's icon: always the stone
+    s.icon = GetItemIcon(use)
+  else
+    b:SetAttribute("*type1", nil)
+    b:SetAttribute("*item1", nil)
+  end
+  b:SetAttribute("*type2", create and "spell" or nil)
+  b:SetAttribute("*spell2", create and create[1] or nil)
 end
 
 local function UpdateStoneButtons()
@@ -1044,12 +1054,16 @@ for _, s in ipairs(STONE_BUTTONS) do
   local creates = {}
   for i, r in ipairs(s.ranks) do creates[i] = r[1] end
   local a = { key = s.key, label = s.label, macro = "WLF " .. s.label,
-    -- Spellstone / Firestone you have: use it, then /use 16 targets your equipped weapon (main
-    -- hand), so it's applied in the same press. Only added while you have one, so it never
-    -- fires a weapon's own on-use effect.
+    -- Click: use the stone (Spellstone / Firestone: then /use 16 puts it on your main-hand
+    -- weapon in the same press). Right-click or Shift: make one. The icon is always the stone.
+    -- /use 16 runs out of combat only while you have one, so a press never fires a weapon's own
+    -- on-use effect then; in a fight it's always there (a stone made mid-fight can't be seen).
     body = function()
-      local body = StateLine(s.itemID, creates) .. ClickBody(s.name)
-      if s.apply and s.have then return body .. "\n/use 16" end
+      local n = s.name
+      local body = (s.itemID and ("#showtooltip item:" .. s.itemID .. "\n") or StateLine(nil, creates))
+        .. "/click [btn:2][mod:shift] " .. n .. " RightButton 1; " .. n .. " LeftButton 1\n"
+        .. "/click [btn:2][mod:shift] " .. n .. " RightButton; " .. n .. " LeftButton"
+      if s.apply then body = body .. "\n/use [" .. (s.have and "" or "combat,") .. "nobtn:2,nomod:shift] 16" end
       return body
     end,
     icon = function() return s.icon or GetItemIcon(fallback) end }
@@ -1577,7 +1591,7 @@ local function BuildPanel()
     n:SetText(note)
     y = y - 20
   end
-  Sub("Stones", "Drag onto an action bar. Uses the stone you have, or creates one when you have none.")
+  Sub("Stones", "Drag onto an action bar. Soulstone: uses the one you have, or creates one. Healthstone, Spellstone, Firestone: click to use, right-click or Shift-click to make one; works in combat too.")
   DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
   y = y - 4
   Sub("Pet 1-4", "Drag onto an action bar, then pick what each does for each demon. It follows the demon you have out.")
