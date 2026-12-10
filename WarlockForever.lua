@@ -1300,8 +1300,10 @@ function SB.CombatStart()
     if ca then return ca < cb end
     return SB.WAIT_ORDER[a.def.key] < SB.WAIT_ORDER[b.def.key]
   end)
-  -- "Pop out what you need" off: a closed bar stays closed (only the tab), in a fight too
-  if not db.stoneBarAuto then SB.Fade(true) return end
+  -- "Pop out what you need" off: a closed bar stays closed (only the tab), in a fight too.
+  -- The setting is read once here: a change during the fight applies when it ends.
+  SB.fightAuto = db.stoneBarAuto and true or false
+  if not SB.fightAuto then SB.Fade(true) return end
   for i, b in ipairs(list) do b:SetAttribute("wlf-closed", SB.GAP + (i - 1) * (SB.BTN + SB.GAP)) end
   if h:GetAttribute("closed") then
     for _, b in ipairs(list) do
@@ -1323,7 +1325,7 @@ function SB.Fade(fight)
     if not closed then
       b:SetAlpha(1)
     elseif b:IsShown() then
-      local need = db.stoneBarAuto and SB.Needed(b.def, buffs)
+      local need = SB.fightAuto and SB.Needed(b.def, buffs)
       if need ~= "?" then b:SetAlpha(need and 1 or 0) end -- can't tell: keep what it shows
     end
   end
