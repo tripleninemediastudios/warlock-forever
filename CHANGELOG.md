@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Update notice: if someone in your group or guild has a newer Warlock Forever, a red chat line tells you yours is outdated (once a session).
 - If your character still has the old stone buttons (macros) from 1.0.1 or earlier, which stopped working when the stone bar replaced them in 1.0.2, a popup at login now explains the stone bar and offers to delete them (only those: your Shard Trim and pet buttons stay). Pressing one shows a red chat line, and `/wlf clean` removes them (out of combat). Deleting them turns the stone bar on if you had turned it off.
 
 ## 1.0.2

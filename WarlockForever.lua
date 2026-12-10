@@ -2341,6 +2341,62 @@ end))
 ---------------------------------------------------------------------------
 local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff0000off|r" end
 
+-- Newer version check (as Questie does): copies of the addon in your group and guild tell each
+-- other their version over the hidden addon channel. If someone has a newer one: two red lines,
+-- once a session. Test builds (version not filled in by the packager) stay out of it.
+do
+  local PREFIX = "WLFver"
+  local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  local Register = (C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) or RegisterAddonMessagePrefix
+  local SendMsg = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
+  local function Number(v) -- "v1.2.3" or "1.2.3" -> 1002003
+    if type(v) ~= "string" or Hidden(v) then return end
+    local a, b, c = v:match("^v?(%d+)%.(%d+)%.(%d+)")
+    if a then return tonumber(a) * 1000000 + tonumber(b) * 1000 + tonumber(c) end
+  end
+  local mine = Number(GetMeta and GetMeta(ADDON, "Version"))
+  if mine and Register and SendMsg then
+    Register(PREFIX)
+    local lastSent, told = {}, false
+    local function Send(channel) -- at most once a minute per channel
+      if GetTime() - (lastSent[channel] or -60) < 60 then return end
+      lastSent[channel] = GetTime()
+      SendMsg(PREFIX, tostring(mine), channel)
+    end
+    local function Announce()
+      if IsInGuild() then Send("GUILD") end
+      if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then Send("INSTANCE_CHAT")
+      elseif IsInRaid() then Send("RAID")
+      elseif IsInGroup() then Send("PARTY") end
+    end
+    local queued = false
+    local versionWatch = CreateFrame("Frame")
+    versionWatch:RegisterEvent("CHAT_MSG_ADDON")
+    versionWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+    versionWatch:RegisterEvent("GROUP_ROSTER_UPDATE")
+    versionWatch:SetScript("OnEvent", Guard("version check", function(_, event, prefix, text, channel)
+      if event ~= "CHAT_MSG_ADDON" then
+        if not queued then -- logins and roster changes come in bursts: tell once, a little later
+          queued = true
+          C_Timer.After(10, function() queued = false; Safe(Announce) end)
+        end
+        return
+      end
+      if prefix ~= PREFIX or type(text) ~= "string" or Hidden(text) then return end
+      local theirs = tonumber(text)
+      if not theirs then return end
+      if theirs > mine and not told then
+        told = true
+        Say("|cffff4040You have an outdated version of Warlock Forever!|r")
+        Say("|cffff4040Please consider updating!|r")
+      elseif theirs < mine and (channel == "GUILD" or channel == "PARTY" or channel == "RAID"
+        or channel == "INSTANCE_CHAT") then
+        Send(channel) -- they're behind: let them know there's a newer one
+      end
+    end))
+  end
+end
+
 SLASH_WARLOCKFOREVER1 = "/wlf"
 SLASH_WARLOCKFOREVER2 = "/warlockforever"
 SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
