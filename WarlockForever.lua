@@ -1224,7 +1224,7 @@ end
 -- now (the ones needed first), and the others wait there invisible until the tracker check
 -- flags them (a Healthstone used, a weapon stone run out, a soulstone ready). The game doesn't
 -- let us turn a button's clicks off in combat, so a waiting spot still takes a click.
-SB.WAIT_ORDER = { healthstone = 1, spellstone = 2, firestone = 3, stone = 4 }
+SB.WAIT_ORDER = { healthstone = 1, stone = 2, spellstone = 3, firestone = 4 }
 function SB.CombatStart()
   if not (db and db.stoneBar and SB.frame:IsShown()) then return end
   local list, h = {}, SB.handle
@@ -1238,7 +1238,7 @@ function SB.CombatStart()
   end
   -- Needed ones keep their places; the rest line up after them, most likely needed mid-fight
   -- first (a button can't move during a fight, so a waiting one ahead would leave a gap):
-  -- Healthstone, then the weapon stones, then the Soulstone (30-minute cooldown).
+  -- Healthstone, Soulstone, Spellstone, Firestone.
   table.sort(list, function(a, b)
     local ca, cb = a:GetAttribute("wlf-closed"), b:GetAttribute("wlf-closed")
     if (ca ~= nil) ~= (cb ~= nil) then return ca ~= nil end
