@@ -733,7 +733,12 @@ local sacrificedAt = -DEMONIC_SACRIFICE_TIME
 -- your cast within its 30 minutes does. A readable list without it, a demon out again, or dying
 -- ends the window early.
 local function Sacrificed(b)
-  if b and HasAny(b, 18789, 18790, 18791, 18792) then return true end
+  local a = b and HasAny(b, 18789, 18790, 18791, 18792)
+  if a then -- seen: start the window from the buff itself (also after a /reload)
+    if a.exp and a.dur and a.dur > 0 and a.exp > 0 then sacrificedAt = a.exp - a.dur
+    else sacrificedAt = math.max(sacrificedAt, GetTime() - 1) end
+    return true
+  end
   if b and not InCombatLockdown() then sacrificedAt = -DEMONIC_SACRIFICE_TIME return false end
   return GetTime() - sacrificedAt < DEMONIC_SACRIFICE_TIME
 end
