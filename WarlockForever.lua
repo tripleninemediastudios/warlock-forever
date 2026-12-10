@@ -930,7 +930,7 @@ end
 -- Showing, hiding and moving buttons only happens out of combat (the game's rule).
 ---------------------------------------------------------------------------
 defaults.stoneBar = true
-defaults.stoneBarVertical = false
+defaults.stoneBarGrow = "rowAuto" -- row or column; which way it opens (auto: away from the nearest edge)
 defaults.stoneBarCollapsed = false
 defaults.stoneBarAuto = true
 defaults.stoneBarLocked = false
@@ -1109,13 +1109,16 @@ do
   h:SetAttribute("_onclick", [=[
     local closed = not self:GetAttribute("closed")
     self:SetAttribute("closed", closed)
-    local vertical = self:GetAttribute("vertical")
+    local grow = self:GetAttribute("grow")
     for i = 1, self:GetAttribute("count") do
       local b = self:GetFrameRef("b" .. i)
       local off = b:GetAttribute(closed and "wlf-closed" or "wlf-open")
       b:ClearAllPoints()
       if off then
-        if vertical then b:SetPoint("TOP", self, "BOTTOM", 0, -off) else b:SetPoint("LEFT", self, "RIGHT", off, 0) end
+        if grow == "left" then b:SetPoint("RIGHT", self, "LEFT", -off, 0)
+        elseif grow == "down" then b:SetPoint("TOP", self, "BOTTOM", 0, -off)
+        elseif grow == "up" then b:SetPoint("BOTTOM", self, "TOP", 0, off)
+        else b:SetPoint("LEFT", self, "RIGHT", off, 0) end
         b:Show()
       else
         b:Hide()
@@ -1136,6 +1139,7 @@ do
     SB.frame:StopMovingOrSizing()
     local point, _, rel, x, y = SB.frame:GetPoint()
     db.stoneBarPos = { point, rel, x, y }
+    if db.stoneBarGrow == "rowAuto" or db.stoneBarGrow == "colAuto" then SB.Layout() end -- auto: may turn around
   end))
   h:SetScript("OnEnter", Guard("stone bar", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1147,13 +1151,31 @@ do
   h:SetScript("OnLeave", GameTooltip_Hide)
 end
 
+-- Which way the bar opens from its tab: right, left, down or up. Auto: a row opens away from
+-- the nearer side of the screen, a column away from the nearer top or bottom.
+function SB.Grow()
+  local g = db.stoneBarGrow or "rowAuto"
+  if g ~= "rowAuto" and g ~= "colAuto" then return g end
+  local x, y = SB.frame:GetCenter()
+  if not x then return g == "rowAuto" and "right" or "down" end
+  if g == "rowAuto" then return x > UIParent:GetWidth() / 2 and "left" or "right" end
+  return y > UIParent:GetHeight() / 2 and "down" or "up"
+end
+function SB.Place(b, h, grow, off)
+  if grow == "left" then b:SetPoint("RIGHT", h, "LEFT", -off, 0)
+  elseif grow == "down" then b:SetPoint("TOP", h, "BOTTOM", 0, -off)
+  elseif grow == "up" then b:SetPoint("BOTTOM", h, "TOP", 0, off)
+  else b:SetPoint("LEFT", h, "RIGHT", off, 0) end
+end
+
 -- Which buttons show, in a row or a column (out of combat only). Each button keeps its place
 -- for both states (wlf-open, wlf-closed; none = hidden) for the tab's in-combat switch.
 function SB.Layout()
   if InCombatLockdown() or not db then return end
   local f, h = SB.frame, SB.handle
   if not (isLock and db.stoneBar) then f:Hide() return end
-  local vertical, collapsed = db.stoneBarVertical and true or false, db.stoneBarCollapsed and true or false
+  local grow, collapsed = SB.Grow(), db.stoneBarCollapsed and true or false
+  local vertical = grow == "down" or grow == "up"
   local buffs = db.stoneBarAuto and PlayerBuffs() or nil
   local nOpen, nClosed, any = 0, 0, false
   local step = SB.BTN + SB.GAP
@@ -1176,26 +1198,18 @@ function SB.Layout()
     local off = collapsed and closedOff or (not collapsed and openOff) or nil
     b:ClearAllPoints()
     if off then
-      if vertical then b:SetPoint("TOP", h, "BOTTOM", 0, -off) else b:SetPoint("LEFT", h, "RIGHT", off, 0) end
+      SB.Place(b, h, grow, off)
       b:Show()
     else
       b:Hide()
     end
   end
-  h:SetAttribute("vertical", vertical)
+  h:SetAttribute("grow", grow)
   h:SetAttribute("closed", collapsed)
+  -- the frame is just the tab: it stays where you put it, and the stones grow out from it
+  if vertical then f:SetSize(SB.BTN, SB.HANDLE) else f:SetSize(SB.HANDLE, SB.BTN) end
   h:ClearAllPoints()
-  -- the frame (for dragging) is as long as the open bar, so it stays on screen either way
-  local long = SB.HANDLE + nOpen * step
-  if vertical then
-    h:SetSize(SB.BTN, SB.HANDLE)
-    h:SetPoint("TOP")
-    f:SetSize(SB.BTN, long)
-  else
-    h:SetSize(SB.HANDLE, SB.BTN)
-    h:SetPoint("LEFT")
-    f:SetSize(long, SB.BTN)
-  end
+  h:SetAllPoints(f)
   h.text:SetText(collapsed and "+" or "-")
   f:SetShown(any) -- nothing you can make yet (low level): no bar
   Safe(SB.PaintAll)
@@ -1604,7 +1618,12 @@ local function BuildPanel()
   local function BarRefresh() Safe(SB.Layout) end
   Box("Show the stone bar", "stoneBar", "Soulstone, Healthstone, Spellstone and Firestone: only the ones you can make. "
     .. "The icon shows what a click does: the stone, or the Create spell with a + and your Soul Shard count.", nil, BarRefresh)
-  DependsOn("stoneBar", Box("Up and down", "stoneBarVertical", "Off: a row. On: a column.", 18, BarRefresh))
+  local growDD, growLabel = DropRow("Opens", 150, function()
+    return { { "rowAuto", "Row, auto" }, { "right", "Row, to the right" }, { "left", "Row, to the left" },
+      { "colAuto", "Column, auto" }, { "down", "Column, downward" }, { "up", "Column, upward" } }
+  end, function() return db.stoneBarGrow end, function(v) db.stoneBarGrow = v BarRefresh() end)
+  DependsOn("stoneBar", growDD, growLabel)
+  if not growDD then DependsOn("stoneBar", growLabel) end
   DependsOn("stoneBar", Box("Pop out what you need while closed", "stoneBarAuto", "While the bar is closed, a stone "
     .. "the tracker would flag (none in your bags, no weapon stone, soulstone ready) shows by itself. Changes out "
     .. "of combat, as the game locks buttons during a fight.", 18, BarRefresh))
@@ -1922,6 +1941,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
       if db[k] == nil then db[k] = v end
     end
     db.shardOtherBags = nil -- an option from test builds, removed before release
+    if db.stoneBarVertical ~= nil then -- a test-build option: "Up and down" became "Opens"
+      if db.stoneBarVertical and db.stoneBarGrow == "rowAuto" then db.stoneBarGrow = "colAuto" end
+      db.stoneBarVertical = nil
+    end
     if db.remindPos then
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
