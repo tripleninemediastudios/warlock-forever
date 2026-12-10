@@ -1464,30 +1464,40 @@ local function UpdateMacroIcons()
 end
 
 -- 1.0.2 replaced the drag-to-bar stone macros with the stone bar, so an old one left on an
--- action bar does nothing now. A character that still has one gets one chat line about it,
--- once (remembered per character), a few seconds after logging in.
-local oldNoticeQueued = false
+-- action bar does nothing now. A red chat line says so: at every login (a few seconds after
+-- it, while the character still has one) and each time one is pressed.
 local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthstone",
   spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
+local function OldStoneSay()
+  Say("|cffff4040your stones now have their own bar (settings in /wlf). The old stone buttons from earlier "
+    .. "versions no longer work: Shift-drag them off your action bars, then delete the unnamed stone macros "
+    .. "in /macro.|r") -- red, so it stands out
+end
+local oldNoticeQueued = false
 local function OldStoneNotice()
-  if not db or select(2, UnitClass("player")) ~= "WARLOCK" then return end
-  local name, realm = UnitName("player"), GetRealmName()
-  if type(name) ~= "string" or Hidden(name) or type(realm) ~= "string" or Hidden(realm) then return end
-  local key = name .. "-" .. realm
-  db.oldStoneNotice = db.oldStoneNotice or {}
-  if db.oldStoneNotice[key] then return end
-  -- the old stone macros were character macros: none at all (or not loaded yet), look again
-  -- on the next login or /reload
-  local _, numChar = GetNumMacros()
+  if select(2, UnitClass("player")) ~= "WARLOCK" then return end
+  local _, numChar = GetNumMacros() -- the old stone macros were character macros
   if (numChar or 0) == 0 then return end
   local map = MacroIndexes()
-  db.oldStoneNotice[key] = true -- looked: never again on this character
   for tag, oldName in pairs(OLD_STONE_MACROS) do
-    if map[tag] or map["name:" .. oldName] then
-      Say("|cffff4040your stones now have their own bar (settings in /wlf). The old stone buttons from earlier "
-        .. "versions no longer work: Shift-drag them off your action bars, then delete the unnamed stone macros "
-        .. "in /macro.|r") -- red, so it stands out
-      return
+    if map[tag] or map["name:" .. oldName] then return OldStoneSay() end
+  end
+end
+-- The old macros /click these names. Plain stand-ins (not secure: they can't cast or use
+-- anything) that only show the line; a press clicks twice (key down and up), so once a second.
+do
+  local lastSaid = 0
+  local function Pressed()
+    if select(2, UnitClass("player")) ~= "WARLOCK" or GetTime() - lastSaid < 1 then return end
+    lastSaid = GetTime()
+    OldStoneSay()
+  end
+  for _, name in ipairs({ "WarlockForeverSoulstone", "WarlockForeverHealthstone", "WarlockForeverSpellstone",
+    "WarlockForeverFirestone", "WLFHealthstone", "WLFSpellstone", "WLFFirestone" }) do
+    if not _G[name] then
+      local b = CreateFrame("Button", name, UIParent)
+      b:RegisterForClicks("AnyDown", "AnyUp")
+      b:SetScript("OnClick", Guard("old stone button", Pressed))
     end
   end
 end
