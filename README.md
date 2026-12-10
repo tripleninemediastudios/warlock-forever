@@ -17,7 +17,7 @@ On any other class the addon does nothing, and the settings window says so.
 ## Drag to your bar
 The settings window (`/wlf`) has icons for the Shard Trim button and Pet 1-4 (the stones have their own bar). Drag one onto an action bar like a spell from the spellbook. Each becomes a character macro with a blank name (so no text shows on the button), found again by its hidden last line `#wlf <key>`. Icons follow what the button will do.
 
-Shard Trim needs no button: it hooks the game's action bar press, so any Drain Soul you cast from a bar (any rank, the spell or your own macro) trims in that same key press. The shard is deleted when you start the cast, so a cast that doesn't kill still costs one shard.
+Auto Shard Trim needs no button (the Shard Trim button is optional): it hooks the game's action bar press, so any Drain Soul you cast from a bar (any rank, the spell or your own macro) trims in that same key press. The shard is deleted when you start the cast, so a cast that doesn't kill still costs one shard.
 
 ## Commands
 - `/wlf`: open the settings window (`/wlf help` for status and help)

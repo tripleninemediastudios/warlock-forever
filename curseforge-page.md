@@ -1,7 +1,7 @@
 # CurseForge listing: Warlock Forever
 
 **Name:** Warlock Forever
-**Summary (one line):** Warlock helpers for WoW Forever: Soul Shards that never overflow, one-button stones, pet buttons that follow your demon, a Nightfall alert and a clean buff tracker.
+**Summary (one line):** Warlock helpers for WoW Forever: Soul Shards that never overflow, a stone bar that works in combat, pet buttons that follow your demon, a Nightfall alert and a clean buff tracker.
 **Category:** Class: Warlock (secondary: Buffs & Debuffs)
 **Game versions:** Classic / WoW Forever (Interface 16001)
 **License:** MIT
@@ -72,7 +72,7 @@ Off by default: turn it on and casting Ritual of Summoning sends one chat line s
 
 ### Settings
 
-One small window (`/wlf`) in three columns: Soul Shards and summoning, the Nightfall alert, and the tracker with its bars, with every button for your bar together below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
+One small window (`/wlf`) in three columns: Soul Shards, summoning and the stone bar; the Nightfall alert; and the tracker with its bars, with the Pet buttons below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (where you put the tracker and the stone bar, and the buttons on your bars, stay).
 
 ### Light and quiet
 
