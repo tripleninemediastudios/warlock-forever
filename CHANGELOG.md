@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- If your character still has the old stone buttons (macros) from 1.0.1 or earlier (they stopped working when the stone bar replaced them in 1.0.2), a red chat line now tells you how to remove them: when you log in, and each time you press one.
+- If your character still has the old stone buttons (macros) from 1.0.1 or earlier, which stopped working when the stone bar replaced them in 1.0.2, a red chat line now tells you how to remove them: when you log in, and each time you press one.
 
 ## 1.0.2
 
