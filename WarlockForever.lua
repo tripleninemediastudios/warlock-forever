@@ -677,8 +677,16 @@ do
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then -- unit, castGUID, spellID
       if Hidden(a3) or not CC_SPELLS[a3] then return end
       if unit == "pet" then -- Seduction: your demon's target. Cast by autocast (not your press): no chat line
-        local auto = GetSpellAutocast and select(3, pcall(GetSpellAutocast, a3, "pet")) -- ok, can, on
+        local auto -- true/false when the game says whether autocast is on; nil when it won't
+        if C_Spell and C_Spell.GetSpellAutocast then
+          auto = select(3, pcall(C_Spell.GetSpellAutocast, a3)) -- ok, canAutocast, isAutocast
+        elseif GetSpellAutocast then
+          local name = (C_Spell and C_Spell.GetSpellName or GetSpellInfo)(a3)
+          if name and not Hidden(name) then auto = select(3, pcall(GetSpellAutocast, name, "pet")) end
+        end
+        if Hidden(auto) then auto = nil end
         local who, named, mark = CCTarget("pettarget")
+        CC.seducerGUID = not Hidden(UnitGUID("pet")) and UnitGUID("pet") or nil
         return CCStart(a3, who, named, mark, auto ~= false)
       end
       local s = last
@@ -688,7 +696,8 @@ do
       if same then CCStart(a3, s.who, s.named, s.mark) else CCStart(a3, CCTarget("target")) end
     elseif event == "UNIT_PET" then -- your demon changed: Seduction is over; with none out, Enslave too
       if CC.enslavedAt and GetTime() - CC.enslavedAt < 3 then return end
-      CCDrop("seduce")
+      local guid = UnitGUID("pet")
+      if not UnitExists("pet") or Hidden(guid) or guid ~= CC.seducerGUID then CCDrop("seduce") end -- a new demon
       if not UnitExists("pet") then CCDrop("enslave") end
       CC.Draw()
     else -- the fight is over: Fear and Seduction are done with
@@ -804,7 +813,7 @@ do
       if HSInTrade() then pending = TradePartner() or pending elseif not accepted then pending = nil end
     elseif event == "TRADE_ACCEPT_UPDATE" then -- only ever sets it: slots may empty as the trade goes through
       accepted = a1 == 1 or a2 == 1
-      if HSInTrade() then pending = TradePartner() or pending end
+      if HSInTrade() then pending = TradePartner() or pending elseif not accepted then pending = nil end
     elseif event == "UI_INFO_MESSAGE" then -- type, message (older clients: message only)
       if not pending then return end -- only matters right after a trade with a stone in it
       local msg = a2
