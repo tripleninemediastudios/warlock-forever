@@ -1470,8 +1470,29 @@ local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthsto
   spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
 local function OldStoneSay()
   Say("|cffff4040your stones now have their own bar (settings in /wlf). The old stone buttons from earlier "
-    .. "versions no longer work: Shift-drag them off your action bars, then in /macro delete the unnamed macros "
-    .. "with stone icons (keep the Shard Trim and pet buttons).|r") -- red, so it stands out
+    .. "versions no longer work: type /wlf clean to remove them (your Shard Trim and pet buttons stay).|r")
+end
+-- /wlf clean: deletes only the old stone macros (which also takes them off the action bars).
+local function OldStoneClean()
+  if InCombatLockdown() then return Say("can't change macros in combat: try again after the fight.") end
+  local old = {}
+  for tag, oldName in pairs(OLD_STONE_MACROS) do old[tag], old["name:" .. oldName] = true, true end
+  local _, perChar = GetNumMacros()
+  local first, removed = (MAX_ACCOUNT_MACROS or 120) + 1, 0
+  for i = first + (perChar or 0) - 1, first, -1 do -- from the end: a delete moves the later ones up
+    local name, _, body = GetMacroInfo(i)
+    local tag = type(body) == "string" and not Hidden(body) and body:match("#wlf (%S+)%s*$")
+    local named = type(name) == "string" and not Hidden(name) and "name:" .. name
+    if (tag and old[tag]) or (not tag and named and old[named]) then
+      DeleteMacro(i)
+      removed = removed + 1
+    end
+  end
+  if removed > 0 then
+    Say("removed " .. removed .. " old stone button" .. (removed == 1 and "" or "s") .. ". Your stones are on the stone bar.")
+  else
+    Say("no old stone buttons found.")
+  end
 end
 local oldNoticeQueued = false
 local function OldStoneNotice()
@@ -2300,11 +2321,14 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     db.announce = not db.announce
     Say("Shard Trim chat message " .. OnOff(db.announce))
     if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
+  elseif msg == "clean" then
+    OldStoneClean()
   elseif msg == "" then
     OpenSettings()
   else
     Say("Shard Trim " .. OnOff(db.shardTrim))
-    Say("/wlf: settings window. /wlf trim | quiet | help")
+    Say("/wlf: settings window. /wlf trim | quiet | clean | help")
+    Say("/wlf clean: removes the old stone buttons from earlier versions.")
     Say("Drain Soul: casting any rank from an action bar trims a full soul bag.")
     Say("Stones: the stone bar (options in /wlf). Shard Trim and Pet buttons: drag them onto your bar from /wlf.")
   end
