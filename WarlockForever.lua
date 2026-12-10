@@ -1230,7 +1230,7 @@ function SB.Layout()
   if InCombatLockdown() or not db then return end
   if SB.moving then SB.StopMove(true) end
   local f, h = SB.frame, SB.handle
-  if not (isLock and db.stoneBar) then f:Hide() return end
+  if not (isLock and db.stoneBar) then f:SetAlpha(1) f:Hide() return end
   local grow, collapsed = SB.Grow(), db.stoneBarCollapsed and true or false
   local vertical = grow == "down" or grow == "up"
   local buffs = db.stoneBarAuto and PlayerBuffs() or nil
@@ -1269,6 +1269,7 @@ function SB.Layout()
   h:ClearAllPoints()
   h:SetAllPoints(f)
   h.text:SetText(collapsed and "+" or "-")
+  f:SetAlpha(1)
   f:SetShown(any) -- nothing you can make yet (low level): no bar
   Safe(SB.PaintAll)
 end
@@ -1748,7 +1749,10 @@ local function BuildPanel()
     Safe(SB.Layout)
     -- in a fight the layout waits until it ends, but what shows can change now (SetAlpha):
     -- pop-out off hides what popped out, on shows what's needed
-    if InCombatLockdown() then Safe(SB.Fade) end
+    if InCombatLockdown() then
+      Safe(SB.Fade)
+      SB.frame:SetAlpha(db.stoneBar and 1 or 0) -- "Show the stone bar" off: gone now, hidden after the fight
+    end
   end
   Box("Show the stone bar", "stoneBar", "Soulstone, Healthstone, Spellstone and Firestone: only the ones you can make. "
     .. "The icon shows what a click does: the stone, or the Create spell with a + and your Soul Shard count.", nil, BarRefresh)
