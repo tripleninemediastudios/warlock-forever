@@ -2171,12 +2171,29 @@ end
 
 -- Sacrificing your demon (Voidwalker's Sacrifice, or Demonic Sacrifice) leaves you without one
 -- on purpose: the Demon bar stays quiet for a while, in combat too (where the buff is hidden).
+-- Also: casting Demon Armor or Soul Link yourself marks it on, in a fight too.
 do
   local f = CreateFrame("Frame")
   f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "pet")
-  f:SetScript("OnEvent", Guard("sacrifice", function(_, _, _, _, spellID)
-    if Hidden(spellID) or not (SACRIFICE[spellID] or spellID == 18788) then return end
-    sacrificedAt = GetTime()
+  -- Your own Demon Armor / Demon Skin (any rank) or Soul Link: on, from the cast itself, so a
+  -- red bar clears in a fight too (where the buff list can't be trusted).
+  local ARMOR = { [687] = true, [696] = true, [706] = true, [1086] = true, [11733] = true,
+    [11734] = true, [11735] = true }
+  local ARMOR_TIME = 30 * 60
+  local function Row(key) for _, r in ipairs(REMINDERS) do if r.key == key then return r end end end
+  f:SetScript("OnEvent", Guard("sacrifice", function(_, _, unit, _, spellID)
+    if Hidden(spellID) then return end
+    if SACRIFICE[spellID] or spellID == 18788 then
+      sacrificedAt = GetTime()
+    elseif unit == "player" and ARMOR[spellID] then
+      local r = Row("rArmor")
+      if r then r.last = { "ok", 1, Clock(ARMOR_TIME), nil, ends = GetTime() + ARMOR_TIME, length = ARMOR_TIME } end
+    elseif unit == "player" and spellID == 19028 then
+      local r = Row("rSoulLink")
+      if r then r.last = { "ok", 1, "On" } end
+    else
+      return
+    end
     QueueReminders()
   end))
 end
