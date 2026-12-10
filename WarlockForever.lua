@@ -729,6 +729,14 @@ end
 -- the buff lasts (30 min). The Voidwalker's own Sacrifice doesn't count: you can summon again.
 local DEMONIC_SACRIFICE, DEMONIC_SACRIFICE_TIME = 18788, 30 * 60
 local sacrificedAt = -DEMONIC_SACRIFICE_TIME
+-- Demonic Sacrifice's buff is on: out of combat the buff list says; in a fight (list unreliable)
+-- your cast within its 30 minutes does. A readable list without it, a demon out again, or dying
+-- ends the window early.
+local function Sacrificed(b)
+  if b and HasAny(b, 18789, 18790, 18791, 18792) then return true end
+  if b and not InCombatLockdown() then sacrificedAt = -DEMONIC_SACRIFICE_TIME return false end
+  return GetTime() - sacrificedAt < DEMONIC_SACRIFICE_TIME
+end
 -- Soul Link: true when it's on, false once it's surely gone (your demon changed or left, which
 -- always ends it), nil when unknown. Lets the bar turn red in a fight, where the buff list lies.
 local soulLinkOn
@@ -750,7 +758,6 @@ local function DemonOut()
   end
   return not dead
 end
-local demonWasOut = false -- last seen with buffs readable: a demon out (not sacrificed)
 
 local function Clock(sec)
   sec = math.max(0, math.floor(sec))
@@ -800,25 +807,22 @@ local REMINDERS = {
       local out = DemonOut()
       if out == nil then return "?" end
       if out then
-        demonWasOut = true
         local fam = UnitCreatureFamily("pet")
         return "ok", 1, (not Hidden(fam) and fam) or "Out"
       end
-      if IsMounted() or GetTime() - sacrificedAt < DEMONIC_SACRIFICE_TIME then demonWasOut = false return end -- on purpose
-      if b and HasAny(b, 18789, 18790, 18791, 18792) then demonWasOut = false return end -- Demonic Sacrifice
-      if b and not InCombatLockdown() then return "bad", 1, "None out" end
-      -- buffs hidden: your demon died or left during the fight; otherwise keep what it showed
-      if demonWasOut then return "bad", 1, "None out" end
-      return "?"
+      if IsMounted() or Sacrificed(b) then return end -- no demon on purpose
+      return "bad", 1, "None out"
     end },
   { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
     eval = function(b)
       if not Known(19028) then return end
       -- shown with no demon out too (a reminder for after you summon), except when you have no
-      -- demon on purpose: Demonic Sacrifice, or mounted
-      if IsMounted() or GetTime() - sacrificedAt < DEMONIC_SACRIFICE_TIME then return end
-      if b and HasAny(b, 18789, 18790, 18791, 18792) then return end
-      if DemonOut() == false then soulLinkOn = false return "bad", 1, "Missing" end
+      -- demon on purpose: Demonic Sacrifice, or mounted. A demon out is always checked.
+      if DemonOut() == false then
+        if IsMounted() or Sacrificed(b) then return end
+        soulLinkOn = false
+        return "bad", 1, "Missing"
+      end
       if b and HasAny(b, 19028) then soulLinkOn = true return "ok", 1, "On" end
       if InCombatLockdown() or not b then
         -- in a fight the list can leave it out, so only a demon change (or Soul Link cast) tells
@@ -2208,14 +2212,14 @@ end
 -- Also: casting Demon Armor or Soul Link yourself marks it on, in a fight too.
 do
   local f = CreateFrame("Frame")
-  f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "pet")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
   -- Your own Demon Armor / Demon Skin (any rank) or Soul Link: on, from the cast itself, so a
   -- red bar clears in a fight too (where the buff list can't be trusted).
   local ARMOR = { [687] = true, [696] = true, [706] = true, [1086] = true, [11733] = true,
     [11734] = true, [11735] = true }
   local ARMOR_TIME = 30 * 60
   local function Row(key) for _, r in ipairs(REMINDERS) do if r.key == key then return r end end end
-  f:SetScript("OnEvent", Guard("sacrifice", function(_, _, unit, _, spellID)
+  f:SetScript("OnEvent", Guard("buff casts", function(_, _, unit, _, spellID)
     if Hidden(spellID) then return end
     if unit == "player" and spellID == DEMONIC_SACRIFICE then
       sacrificedAt = GetTime()
@@ -2297,6 +2301,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
   elseif event == "UNIT_HEALTH" then
     if DemonOut() == false then Safe(UpdateReminders) end -- at once, no batching
   elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+    if event ~= "UNIT_INVENTORY_CHANGED" then sacrificedAt = -DEMONIC_SACRIFICE_TIME end -- dying ends the buff
     QueueReminders()
     SB.Queue()
   elseif event == "PLAYER_REGEN_DISABLED" then
@@ -2311,7 +2316,11 @@ events:SetScript("OnEvent", function(self, event, arg1)
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
   elseif event == "UNIT_PET" then
-    soulLinkOn = false -- a demon change always ends Soul Link
+    -- a new demon, or none, ends Soul Link (the same demon, e.g. after a loading screen, doesn't)
+    local guid = UnitGUID("pet")
+    if Hidden(guid) or not guid or guid ~= self.petGUID then soulLinkOn = false end
+    self.petGUID = (not Hidden(guid) and guid) or nil
+    if DemonOut() then sacrificedAt = -DEMONIC_SACRIFICE_TIME end -- a demon out again: window over
     RefreshAll()
   else
     RefreshAll()
