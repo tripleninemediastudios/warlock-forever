@@ -1484,8 +1484,9 @@ local function OldStoneNotice()
   db.oldStoneNotice[key] = true -- looked: never again on this character
   for tag, oldName in pairs(OLD_STONE_MACROS) do
     if map[tag] or map["name:" .. oldName] then
-      Say("your stones now have their own bar (settings in /wlf). The old stone buttons from earlier versions "
-        .. "no longer work: Shift-drag them off your action bars, then delete the unnamed stone macros in /macro.")
+      Say("|cffff4040your stones now have their own bar (settings in /wlf). The old stone buttons from earlier "
+        .. "versions no longer work: Shift-drag them off your action bars, then delete the unnamed stone macros "
+        .. "in /macro.|r") -- red, so it stands out
       return
     end
   end
