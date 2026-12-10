@@ -186,9 +186,14 @@ end
 local DRAIN_SOUL = { [1120] = true, [8288] = true, [8289] = true, [11675] = true }
 -- The spell an action bar slot casts (the spell itself, or the one its macro shows).
 local function ActionSpell(slot)
-  local kind, id = GetActionInfo(slot)
-  if kind == "macro" and GetMacroSpell then return GetMacroSpell(id) end
+  local kind, id, subType = GetActionInfo(slot)
   if kind == "spell" then return id end
+  if kind ~= "macro" then return end
+  -- This client gives a macro that shows a spell as subType "spell" with the spell ID as id
+  -- (not the macro index); other macros (items) don't cast Drain Soul. Older clients: no subType.
+  if subType == "spell" then return id end
+  if subType and subType ~= "" then return end
+  if GetMacroSpell then return GetMacroSpell(id) end
 end
 
 ---------------------------------------------------------------------------

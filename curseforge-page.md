@@ -14,7 +14,7 @@
 
 ### Soul Shards that never overflow
 
-Cast Drain Soul from your action bar with your soul bag full, and the Soul Shard in its last slot is deleted in the same press, so the new shard has room instead of landing in your other bags. It only ever deletes Soul Shards, only from your soul bag (never your other bags or the bank), and works with any rank of Drain Soul on any action bar: no special button needed. Tip: Rank 1 gives the same shard for much less mana.
+Cast Drain Soul from your action bar with your soul bag full, and the Soul Shard in its last slot is deleted in the same press, so the new shard has room instead of landing in your other bags. It only ever deletes Soul Shards, only from your soul bag (never your other bags or the bank), and works with any rank of Drain Soul on any action bar, cast straight or from your own macro: no special button needed. Tip: Rank 1 gives the same shard for much less mana.
 
 ### Buttons you drag to your own bars
 
@@ -84,3 +84,7 @@ On any other class Warlock Forever does nothing at all, and its settings window 
 ### Language
 
 Spell names come from your game, so the stone buttons work in any client language. The Pet buttons currently need an English game client.
+
+### Feedback
+
+Found a bug, want a feature, or have an idea? Leave a comment here or open an issue on the Issues link. Every report is read, and player reports have already shaped fixes.
