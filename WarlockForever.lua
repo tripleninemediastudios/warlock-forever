@@ -1503,6 +1503,7 @@ local function OldStoneClean()
   local list = OldStoneIndexes()
   for _, i in ipairs(list) do DeleteMacro(i) end
   if #list > 0 then
+    StaticPopup_Hide("WARLOCKFOREVER_OLD_STONES") -- /wlf clean while the popup is up
     if not db.stoneBar then -- the bar takes their place
       db.stoneBar = true
       Safe(SB.Layout)
@@ -1515,9 +1516,9 @@ local function OldStoneClean()
 end
 local oldNoticeQueued = false
 StaticPopupDialogs["WARLOCKFOREVER_OLD_STONES"] = {
-  text = "|cff8788eeWarlock Forever|r\n\nYour stones now have their own stone bar (settings in /wlf).\n\n"
+  text = "|cff8788eeWarlock Forever|r\n\nYour stones now have a bar of their own (settings in /wlf).\n\n"
     .. "You still have %s from an earlier version: they no longer work.\n\nDelete them? Only the old "
-    .. "stone buttons go: your Shard Trim and pet buttons stay.",
+    .. "stone buttons go: your Shard Trim and pet buttons stay. The stone bar turns on if it's off.",
   button1 = "Delete them",
   button2 = "Not now",
   OnAccept = function() Safe(OldStoneClean) end,
@@ -1535,7 +1536,6 @@ ShowOldStonePopup = function()
   end
   StaticPopup_Show("WARLOCKFOREVER_OLD_STONES", found == 1 and "1 old stone button" or found .. " old stone buttons")
 end
-local function OldStoneNotice() ShowOldStonePopup() end
 -- The old macros /click these names. Plain stand-ins (not secure: they can't cast or use
 -- anything) that only show the line; a press clicks twice (key down and up), so once a second.
 do
@@ -2214,7 +2214,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
     RefreshAll()
     if event == "PLAYER_ENTERING_WORLD" and not oldNoticeQueued then
       oldNoticeQueued = true -- once a session, after the login settles
-      C_Timer.After(5, function() Safe(OldStoneNotice) end)
+      C_Timer.After(5, function() Safe(ShowOldStonePopup) end)
     end
   end
 end)
