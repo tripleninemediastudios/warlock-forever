@@ -1300,8 +1300,8 @@ function SB.CombatStart()
     if ca then return ca < cb end
     return SB.WAIT_ORDER[a.def.key] < SB.WAIT_ORDER[b.def.key]
   end)
-  -- With "Pop out what you need" off the spots are set up too (all invisible), so ticking it on
-  -- mid-fight works; SB.Fade keeps them invisible while it's off.
+  -- "Pop out what you need" off: a closed bar stays closed (only the tab), in a fight too
+  if not db.stoneBarAuto then SB.Fade(true) return end
   for i, b in ipairs(list) do b:SetAttribute("wlf-closed", SB.GAP + (i - 1) * (SB.BTN + SB.GAP)) end
   if h:GetAttribute("closed") then
     for _, b in ipairs(list) do
@@ -1747,7 +1747,7 @@ local function BuildPanel()
   local function BarRefresh()
     Safe(SB.Layout)
     -- in a fight the layout waits until it ends, but what shows can change now (SetAlpha):
-    -- pop-out off hides what popped out, on shows what's needed
+    -- pop-out off hides what popped out; on shows what's needed if the fight started with it on
     if InCombatLockdown() then Safe(SB.Fade) end
   end
   Box("Show the stone bar", "stoneBar", "Soulstone, Healthstone, Spellstone and Firestone: only the ones you can make. "
