@@ -305,11 +305,14 @@ local function StartSoulstoneTrack(name)
 end
 -- A soulstone can be used again 30 minutes after the last one (the game's own item cooldown, or
 -- our note of your last Soulstone, which also holds while you have none in your bags)
+-- true when a soulstone could be used now, false when on cooldown, nil when the game won't say.
+-- The short global cooldown after any spell also shows here: it doesn't count.
 local function SoulstoneReady()
   if db and db.ssUsedAt and time() - db.ssUsedAt < SOULSTONE_TIME then return false end
   for _, s in ipairs(SOULSTONES) do
-    local start = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(s[1])
-    if start and start ~= 0 then return false end
+    local start, dur = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(s[1])
+    if Hidden(start) or Hidden(dur) then return nil end
+    if start and start ~= 0 and not (dur and dur <= 1.5) then return false end
   end
   return true
 end
@@ -867,7 +870,9 @@ local REMINDERS = {
       -- "Not used" / "Make one" only when a soulstone could be used now: off cooldown, and not
       -- already on you (Soulstone Resurrection, any rank)
       if b and HasAny(b, 20707, 20762, 20763, 20764, 20765) then return end
-      if not SoulstoneReady() then return end
+      local ready = SoulstoneReady()
+      if ready == nil then return "?" end -- the game won't say: keep what it showed
+      if not ready then return end
       for _, s in ipairs(SOULSTONES) do
         if GetItemCount(s[1]) > 0 then return "bad", 1, "Not used" end
       end
