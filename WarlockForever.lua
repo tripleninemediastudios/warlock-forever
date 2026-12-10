@@ -1136,9 +1136,13 @@ do
   end))
   h:SetScript("OnDragStart", Guard("stone bar", function()
     if db.stoneBarLocked or InCombatLockdown() then return end
+    SB.moving = true
     SB.frame:StartMoving()
   end))
+  -- only a move that started (never in combat: the game blocks moving the bar then)
   h:SetScript("OnDragStop", Guard("stone bar", function()
+    if not SB.moving or InCombatLockdown() then return end
+    SB.moving = false
     SB.frame:StopMovingOrSizing()
     local point, _, rel, x, y = SB.frame:GetPoint()
     db.stoneBarPos = { point, rel, x, y }
