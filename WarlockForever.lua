@@ -1464,8 +1464,8 @@ local function UpdateMacroIcons()
 end
 
 -- 1.0.2 replaced the drag-to-bar stone macros with the stone bar, so an old one left on an
--- action bar does nothing now. A red chat line says so: at every login (a few seconds after
--- it, while the character still has one) and each time one is pressed.
+-- action bar does nothing now. While the character still has one: a popup at every login
+-- (a few seconds after it) offers to delete them, and pressing one shows a red chat line.
 local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthstone",
   spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
 local function OldStoneSay()
@@ -1489,20 +1489,36 @@ local function OldStoneClean()
     end
   end
   if removed > 0 then
+    if not db.stoneBar then db.stoneBar = true; Safe(SB.Layout) end -- the bar takes their place
     Say("removed " .. removed .. " old stone button" .. (removed == 1 and "" or "s") .. ". Your stones are on the stone bar.")
   else
     Say("no old stone buttons found.")
   end
 end
 local oldNoticeQueued = false
+StaticPopupDialogs["WARLOCKFOREVER_OLD_STONES"] = {
+  text = "|cff8788eeWarlock Forever|r\n\nYour stones now have their own stone bar on screen "
+    .. "(settings in /wlf).\n\nYou still have %s old stone button(s) from an earlier version. "
+    .. "They no longer work.\n\nDelete them? Only the old stone buttons go: your Shard Trim "
+    .. "and pet buttons stay.",
+  button1 = "Delete them",
+  button2 = "Not now",
+  OnAccept = function() Safe(OldStoneClean) end,
+  timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+-- At login: a popup that explains and offers to delete them (in a fight, the red line instead).
+-- "Not now" asks again at the next login.
 local function OldStoneNotice()
   if select(2, UnitClass("player")) ~= "WARLOCK" then return end
   local _, numChar = GetNumMacros() -- the old stone macros were character macros
   if (numChar or 0) == 0 then return end
-  local map = MacroIndexes()
+  local map, found = MacroIndexes(), 0
   for tag, oldName in pairs(OLD_STONE_MACROS) do
-    if map[tag] or map["name:" .. oldName] then return OldStoneSay() end
+    if map[tag] or map["name:" .. oldName] then found = found + 1 end
   end
+  if found == 0 then return end
+  if InCombatLockdown() then return OldStoneSay() end
+  StaticPopup_Show("WARLOCKFOREVER_OLD_STONES", found)
 end
 -- The old macros /click these names. Plain stand-ins (not secure: they can't cast or use
 -- anything) that only show the line; a press clicks twice (key down and up), so once a second.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- If your character still has the old stone buttons (macros) from 1.0.1 or earlier, which stopped working when the stone bar replaced them in 1.0.2, a red chat line now says so when you log in and each time you press one. Type `/wlf clean` to remove them (your Shard Trim and pet buttons stay).
+- If your character still has the old stone buttons (macros) from 1.0.1 or earlier, which stopped working when the stone bar replaced them in 1.0.2, a popup at login now explains the stone bar and offers to delete them (only those: your Shard Trim and pet buttons stay). Pressing one shows a red chat line, and `/wlf clean` removes them any time.
 
 ## 1.0.2
 
