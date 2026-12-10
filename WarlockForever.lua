@@ -1471,7 +1471,7 @@ local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthsto
 local function OldStoneSay()
   Say("|cffff4040your stones now have their own bar (settings in /wlf). The old stone buttons from earlier "
     .. "versions no longer work: Shift-drag them off your action bars, then in /macro delete the unnamed macros "
-    .. "with stone icons (keep the Shard Trim and pet ones).|r") -- red, so it stands out
+    .. "with stone icons (keep the Shard Trim and pet buttons).|r") -- red, so it stands out
 end
 local oldNoticeQueued = false
 local function OldStoneNotice()
