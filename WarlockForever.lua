@@ -1065,6 +1065,13 @@ function SB.Paint(b)
   b.icon:SetDesaturated(not held and shards == 0)
   b.plus:SetShown(not held and create and true or false)
   b.count:SetText((not held and create) and tostring(shards) or "")
+  SB.Cooldown(b)
+end
+
+-- Just the cooldown swipe (item cooldowns change often: this stays cheap).
+function SB.Cooldown(b)
+  local d, id = b.def, b.itemID
+  if not id then return end
   local start, dur = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(id)
   if Hidden(start) or Hidden(dur) then start, dur = nil, nil end
   if d.key == "stone" and not (start and dur and dur > 1.5) and db.ssUsedAt then
@@ -1177,14 +1184,8 @@ do
     SB.frame:StartMoving()
   end))
   -- only a move that started (never in combat: the game blocks moving the bar then)
-  h:SetScript("OnDragStop", Guard("stone bar", function()
-    if not SB.moving or InCombatLockdown() then return end
-    SB.moving = false
-    SB.frame:StopMovingOrSizing()
-    local point, _, rel, x, y = SB.frame:GetPoint()
-    db.stoneBarPos = { point, rel, x, y }
-    if db.stoneBarGrow == "rowAuto" or db.stoneBarGrow == "colAuto" then SB.Layout() end -- auto: may turn around
-  end))
+  -- (a drag still going when a fight starts is finished by SB.Layout once the fight is over)
+  h:SetScript("OnDragStop", Guard("stone bar", function() SB.StopMove() end))
   h:SetScript("OnEnter", Guard("stone bar", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Warlock Forever stones")
@@ -1193,6 +1194,17 @@ do
     GameTooltip:Show()
   end))
   h:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+function SB.StopMove(fromLayout)
+  if not SB.moving or InCombatLockdown() then return end
+  SB.moving = false
+  SB.frame:StopMovingOrSizing()
+  local point, _, rel, x, y = SB.frame:GetPoint()
+  db.stoneBarPos = { point, rel, x, y }
+  if not fromLayout and (db.stoneBarGrow == "rowAuto" or db.stoneBarGrow == "colAuto") then
+    SB.Layout() -- auto: may turn around
+  end
 end
 
 -- Which way the bar opens from its tab: right, left, down or up. Auto: a row opens away from
@@ -1216,6 +1228,7 @@ end
 -- for both states (wlf-open, wlf-closed; none = hidden) for the tab's in-combat switch.
 function SB.Layout()
   if InCombatLockdown() or not db then return end
+  if SB.moving then SB.StopMove(true) end
   local f, h = SB.frame, SB.handle
   if not (isLock and db.stoneBar) then f:Hide() return end
   local grow, collapsed = SB.Grow(), db.stoneBarCollapsed and true or false
@@ -1287,6 +1300,8 @@ function SB.CombatStart()
     if ca then return ca < cb end
     return SB.WAIT_ORDER[a.def.key] < SB.WAIT_ORDER[b.def.key]
   end)
+  -- "Pop out what you need" off: a closed bar stays closed (only the tab), in a fight too
+  if not db.stoneBarAuto then SB.Fade(true) return end
   for i, b in ipairs(list) do b:SetAttribute("wlf-closed", SB.GAP + (i - 1) * (SB.BTN + SB.GAP)) end
   if h:GetAttribute("closed") then
     for _, b in ipairs(list) do
@@ -1308,7 +1323,7 @@ function SB.Fade(fight)
     if not closed then
       b:SetAlpha(1)
     elseif b:IsShown() then
-      local need = SB.Needed(b.def, buffs)
+      local need = db.stoneBarAuto and SB.Needed(b.def, buffs)
       if need ~= "?" then b:SetAlpha(need and 1 or 0) end -- can't tell: keep what it shows
     end
   end
@@ -1320,6 +1335,13 @@ function SB.PaintAll()
     if btn:GetAttribute("wlf-open") then Safe(SB.Paint, btn) end -- hidden ones too: the tab may open them
   end
   if InCombatLockdown() then Safe(SB.Fade) end
+end
+
+function SB.CooldownAll()
+  if not (db and db.stoneBar and SB.frame:IsShown()) then return end
+  for _, btn in ipairs(SB.list) do
+    if btn:GetAttribute("wlf-open") then Safe(SB.Cooldown, btn) end
+  end
 end
 
 -- Many events at once (bags, auras): one layout a moment later.
@@ -2068,7 +2090,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
     end
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
-      "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_REGEN_DISABLED", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN" }) do
+      "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_REGEN_DISABLED", "BAG_UPDATE_COOLDOWN" }) do
       self:RegisterEvent(e)
     end
     self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
@@ -2084,8 +2106,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
     SB.Queue()
   elseif event == "PLAYER_REGEN_DISABLED" then
     Safe(SB.CombatStart) -- the last moment the stone bar's clicks can change
-  elseif event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
-    Safe(SB.PaintAll)
+  elseif event == "BAG_UPDATE_COOLDOWN" then
+    Safe(SB.CooldownAll) -- only the swipes: the icons follow bags and buffs (SB.Queue)
   elseif event == "BAG_UPDATE_DELAYED" then
     Safe(SB.PaintAll) -- the icons follow your bags at once, in combat too
     SB.Queue()
