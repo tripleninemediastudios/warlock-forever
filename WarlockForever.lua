@@ -1470,8 +1470,8 @@ local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthsto
   spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
 local function OldStoneSay()
   Say("|cffff4040your stones now have their own bar (settings in /wlf). The old stone buttons from earlier "
-    .. "versions no longer work: Shift-drag them off your action bars, then delete the stone macros in /macro "
-    .. "(keep the Shard Trim and pet ones).|r") -- red, so it stands out
+    .. "versions no longer work: Shift-drag them off your action bars, then in /macro delete the unnamed macros "
+    .. "with stone icons (keep the Shard Trim and pet ones).|r") -- red, so it stands out
 end
 local oldNoticeQueued = false
 local function OldStoneNotice()
@@ -1496,6 +1496,7 @@ do
     "WarlockForeverFirestone", "WLFHealthstone", "WLFSpellstone", "WLFFirestone" }) do
     if not _G[name] then
       local b = CreateFrame("Button", name, UIParent)
+      b:Hide() -- never seen; /click still reaches it
       b:RegisterForClicks("AnyDown", "AnyUp")
       b:SetScript("OnClick", Guard("old stone button", Pressed))
     end
