@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Tracker in combat: the game hides your buffs from addons during a fight, and the whole tracker used to freeze until it ended. Now the Demon bar follows your demon the whole time (red right away if it dies), countdowns keep counting, and bars refresh every second while you fight. Buff bars (Demon Armor, Soul Link) keep what they showed until the fight ends rather than guess, and casting either one clears its red bar right away, in a fight too. Soul Link shows red whenever it isn't up, even with no demon out (a reminder for after you summon; not while mounted or after Demonic Sacrifice), and in a fight once your demon changes or leaves (that always ends it), until you cast it again. Demonic Sacrifice (the talent) keeps the Demon and Soul Link bars quiet while its buff lasts (until you summon again); the Voidwalker's own Sacrifice doesn't (you can summon again). The Soulstone bar no longer blinks off in a fight while you cast.
+
 ## 1.0.3
 
 - If your character still has the old stone buttons (macros) from 1.0.1 or earlier, which stopped working when the stone bar replaced them in 1.0.2, a popup at login now explains the stone bar and offers to delete them (only those: your Shard Trim and pet buttons stay). Pressing one shows a red chat line, and `/wlf clean` removes them (out of combat). Deleting them turns the stone bar on if you had turned it off.
