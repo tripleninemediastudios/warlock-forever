@@ -564,9 +564,9 @@ function CC.Draw()
       b.text:SetText(e.who) -- "your target" when the game hid the name
       local secs = math.ceil(left)
       b.time:SetText(secs >= 60 and string.format("%d:%02d", math.floor(secs / 60), secs % 60) or secs)
-      local red = db.ccWarn and left <= CC_KIND[e.kind][3]
-      if red then b:SetStatusBarColor(0.85, 0.15, 0.15) else b:SetStatusBarColor(0.55, 0.36, 0.85) end
-      if red and not e.warned then
+      local late = left <= CC_KIND[e.kind][3]
+      if db.ccWarn and late then b:SetStatusBarColor(0.85, 0.15, 0.15) else b:SetStatusBarColor(0.55, 0.36, 0.85) end
+      if late and not e.warned then
         e.warned = true
         if db.ccSound and not e.sample and SOUNDKIT and SOUNDKIT.RAID_WARNING then
           PlaySound(SOUNDKIT.RAID_WARNING, "SFX")
@@ -703,7 +703,7 @@ local function BestHealthstone() -- bag, slot of your best Healthstone, or nil (
   for bag = 0, LAST_BAG do
     for slot = 1, C.GetContainerNumSlots(bag) or 0 do
       local id = C.GetContainerItemID(bag, slot)
-      local r = id and not Hidden(id) and HS.rank[id]
+      local r = not Hidden(id) and id and HS.rank[id]
       if r and r > best then best, bb, bs = r, bag, slot end
     end
   end
@@ -778,8 +778,10 @@ do
     if event == "TRADE_SHOW" then
       pending = nil
       if db.hsTrade then HSMake() end
-    elseif event == "TRADE_PLAYER_ITEM_CHANGED" or event == "TRADE_ACCEPT_UPDATE" then
+    elseif event == "TRADE_PLAYER_ITEM_CHANGED" then -- you added or took out an item
       pending = HSInTrade() and TradePartner() or nil
+    elseif event == "TRADE_ACCEPT_UPDATE" then -- only ever sets it: slots may empty as the trade goes through
+      if HSInTrade() then pending = TradePartner() or pending end
     elseif event == "UI_INFO_MESSAGE" then -- type, message (older clients: message only)
       if not pending then return end -- only matters right after a trade with a stone in it
       local msg = a2
@@ -2260,7 +2262,7 @@ local function BuildPanel()
   local warn = Box("Turn red before it ends", "ccWarn", "Red a few seconds before it ends (Enslave Demon: 20 "
     .. "seconds), so you can recast in time.", 18, CCRefresh)
   DependsOn("ccTimers", warn)
-  DependsOn("ccTimers", Box("Warning sound", "ccSound", "The raid warning sound when a bar turns red (with the option above on).", 18))
+  DependsOn("ccTimers", Box("Warning sound", "ccSound", "The raid warning sound a few seconds before a bar ends.", 18))
   Box("Announce in party/raid", "ccAnnounce", "One chat line when it goes off, with the raid mark if there is one: "
     .. "\"Banishing Doomguard (30 s)\". A name the game hides in a fight isn't sent (then the mark alone). Off by default.")
   Gap()
@@ -2405,8 +2407,8 @@ local function BuildPanel()
     Say("settings restored to their defaults.")
   end)
   restore:SetScript("OnEnter", function(self)
-    Tip(self, "Restore defaults", "Puts every option back to how the addon ships. Where you placed the tracker "
-      .. "and the buttons on your bars stay.")
+    Tip(self, "Restore defaults", "Puts every option back to how the addon ships. Where you placed the tracker, "
+      .. "the stone bar and the crowd control bars, and the buttons on your bars, stay.")
   end)
   restore:SetScript("OnLeave", GameTooltip_Hide)
   y = y - 34
