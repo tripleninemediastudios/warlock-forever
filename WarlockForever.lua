@@ -246,14 +246,6 @@ for _, s in ipairs(STONE_BUTTONS) do
   s.button:RegisterForClicks("AnyDown", "AnyUp") -- a macro /click is an up-click
 end
 
--- The create spell's name from the game (any client language), or nil.
-local function StoneSpellName(id)
-  local fn = C_Spell and C_Spell.GetSpellName
-  local name = fn and fn(id)
-  if type(name) ~= "string" or name == "" or Hidden(name) then return nil end
-  return name
-end
-
 local function SetStoneUse(s, id)
   local b = s.button
   b:SetAttribute("type", "item")
@@ -272,7 +264,6 @@ local function UpdateStoneButton(s)
   b:SetAttribute("item", nil)
   b:SetAttribute("spell", nil)
   b:SetAttribute("type", nil)
-  b:SetAttribute("macrotext", nil)
   s.icon, s.have, s.itemID = nil, false, nil
   for _, r in ipairs(s.ranks) do
     for k = 2, #r do
@@ -298,37 +289,6 @@ end
 local function UpdateStoneButtons()
   if InCombatLockdown() or not db then return end
   for _, s in ipairs(STONE_BUTTONS) do Safe(UpdateStoneButton, s) end
-end
-
--- Combat starting (PLAYER_REGEN_DISABLED: the last moment buttons can still change).
--- The game locks the buttons for the fight, so a "create" button can't switch to "use" when
--- you make a stone mid-fight. So for the fight, "create" also uses the stone once you have one:
--- the create line fails while you hold one (each stone is unique), then the /use lines fire.
--- With none, the create goes off and the /use lines find nothing. Spellstone / Firestone: /use 16
--- puts it on your weapon (only in this combat version, so out of combat a press never fires a
--- weapon's own on-use effect). "()" ends the name, so "(Major)" isn't read as a rank.
--- After the fight the normal update puts the plain buttons back.
-local function StoneButtonsForCombat()
-  if InCombatLockdown() or not db then return end
-  for _, s in ipairs(STONE_BUTTONS) do
-    Safe(function()
-      if s.have then return end -- already "use"
-      for _, r in ipairs(s.ranks) do
-        if Known(r[1]) then
-          local name = StoneSpellName(r[1])
-          if not name then return end -- no name to /cast: stays a plain spell
-          local lines = { "/cast " .. name .. "()" }
-          for k = 2, #r do lines[#lines + 1] = "/use item:" .. r[k] end
-          if s.apply then lines[#lines + 1] = "/use 16" end
-          local b = s.button
-          b:SetAttribute("spell", nil)
-          b:SetAttribute("type", "macro")
-          b:SetAttribute("macrotext", table.concat(lines, "\n"))
-          return
-        end
-      end
-    end)
-  end
 end
 
 -- your create spell IDs -> { stone button, the stone it makes }
@@ -1104,9 +1064,22 @@ for _, s in ipairs(STONE_BUTTONS) do
     -- Spellstone / Firestone you have: use it, then /use 16 targets your equipped weapon (main
     -- hand), so it's applied in the same press. Only added while you have one, so it never
     -- fires a weapon's own on-use effect.
+    -- No stone: the button makes one. The game locks buttons and macros for a fight, so one made
+    -- mid-fight can't switch the button to "use"; the [combat] lines use it from this macro
+    -- instead (the create line fails while you hold one: each stone is unique). Only your best
+    -- known rank's stones, to stay under the macro size limit.
     body = function()
       local body = StateLine(s.itemID, creates) .. ClickBody(s.name)
-      if s.apply and s.have then return body .. "\n/use 16" end
+      if s.have then return s.apply and (body .. "\n/use 16") or body end
+      for _, r in ipairs(s.ranks) do
+        if Known(r[1]) then
+          local extra = ""
+          for k = 2, #r do extra = extra .. "\n/use [combat] item:" .. r[k] end
+          if s.apply then extra = extra .. "\n/use [combat] 16" end
+          if #body + #extra <= 255 then body = body .. extra end -- a long spell name: plain create only
+          break
+        end
+      end
       return body
     end,
     icon = function() return s.icon or GetItemIcon(fallback) end }
@@ -1806,7 +1779,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:Hide()
       return -- not a warlock: nothing else is listened to, nothing runs
     end
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
       self:RegisterEvent(e)
@@ -1825,8 +1798,6 @@ events:SetScript("OnEvent", function(self, event, arg1)
     UpdateStoneButtons()
     Safe(UpdateMacroIcons)
     QueueReminders()
-  elseif event == "PLAYER_REGEN_DISABLED" then
-    StoneButtonsForCombat() -- a fight starts: stone buttons that can make and then use a stone
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
   else
