@@ -1416,8 +1416,8 @@ local function MacroIndexes()
   local first = (MAX_ACCOUNT_MACROS or 120) + 1
   for i = first, first + (perChar or 0) - 1 do
     local name, _, body = GetMacroInfo(i)
-    local tag = body and body:match("#wlf (%S+)%s*$")
-    if tag then map[tag] = i elseif name then map["name:" .. name] = i end
+    local tag = type(body) == "string" and not Hidden(body) and body:match("#wlf (%S+)%s*$")
+    if tag then map[tag] = i elseif type(name) == "string" and not Hidden(name) then map["name:" .. name] = i end
   end
   return map
 end
@@ -1459,6 +1459,99 @@ local function UpdateMacroIcons()
       macroState[a.key] = state
       EditMacro(index, BLANK_NAME, icon, body)
       map = MacroIndexes() -- an edit can reorder the list
+    end
+  end
+end
+
+-- 1.0.2 replaced the drag-to-bar stone macros with the stone bar, so an old one left on an
+-- action bar does nothing now. While the character still has one: a popup at every login
+-- (a few seconds after it) offers to delete them, and pressing one shows a red chat line.
+local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthstone",
+  spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
+local function OldStoneSay()
+  Say("|cffff4040your stones now have their own bar (settings in /wlf). The old stone buttons from earlier "
+    .. "versions no longer work: type /wlf clean to remove them (your Shard Trim and pet buttons stay).|r")
+end
+-- The old stone macros' indexes, last first (so deleting in that order moves none still to come).
+-- Character macros only: that's where earlier versions made them.
+local function OldStoneIndexes()
+  local old, list = {}, {}
+  for tag, oldName in pairs(OLD_STONE_MACROS) do old[tag], old["name:" .. oldName] = true, true end
+  local _, perChar = GetNumMacros()
+  local first = (MAX_ACCOUNT_MACROS or 120) + 1
+  for i = first + (perChar or 0) - 1, first, -1 do
+    local name, _, body = GetMacroInfo(i)
+    local tag = type(body) == "string" and not Hidden(body) and body:match("#wlf (%S+)%s*$")
+    local named = type(name) == "string" and not Hidden(name) and "name:" .. name
+    if (tag and old[tag]) or (not tag and named and old[named]) then list[#list + 1] = i end
+  end
+  return list
+end
+local ShowOldStonePopup -- set below
+local afterFight = CreateFrame("Frame") -- a popup put off by a fight shows once it ends
+afterFight:SetScript("OnEvent", function(self)
+  self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+  Safe(ShowOldStonePopup)
+end)
+-- /wlf clean and the popup's "Delete them": deletes only the old stone macros (which also
+-- takes them off the action bars).
+local function OldStoneClean()
+  if InCombatLockdown() then
+    afterFight:RegisterEvent("PLAYER_REGEN_ENABLED") -- ask again after the fight
+    return Say("can't change macros in combat: asking again after the fight (or type /wlf clean).")
+  end
+  local list = OldStoneIndexes()
+  for _, i in ipairs(list) do DeleteMacro(i) end
+  if #list > 0 then
+    StaticPopup_Hide("WARLOCKFOREVER_OLD_STONES") -- /wlf clean while the popup is up
+    if not db.stoneBar then -- the bar takes their place
+      db.stoneBar = true
+      Safe(SB.Layout)
+      if panel and panel:IsShown() and panel.Refresh then Safe(panel.Refresh) end
+    end
+    Say("removed " .. #list .. " old stone button" .. (#list == 1 and "" or "s") .. ". Your stones are on the stone bar.")
+  else
+    Say("no old stone buttons found.")
+  end
+end
+local oldNoticeQueued = false
+StaticPopupDialogs["WARLOCKFOREVER_OLD_STONES"] = {
+  text = "|cff8788eeWarlock Forever|r\n\nYour stones now have a bar of their own (settings in /wlf).\n\n"
+    .. "You still have %s from an earlier version: they no longer work.\n\nDelete them? Only the old "
+    .. "stone buttons go: your Shard Trim and pet buttons stay. The stone bar turns on if it's off.",
+  button1 = "Delete them",
+  button2 = "Not now",
+  OnAccept = function() Safe(OldStoneClean) end,
+  timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+-- The popup, while the character still has old stone macros. In a fight: the red line now and
+-- the popup after it. "Not now" asks again at the next login.
+ShowOldStonePopup = function()
+  if select(2, UnitClass("player")) ~= "WARLOCK" then return end
+  local found = #OldStoneIndexes()
+  if found == 0 then return end
+  if InCombatLockdown() then
+    afterFight:RegisterEvent("PLAYER_REGEN_ENABLED")
+    return OldStoneSay()
+  end
+  StaticPopup_Show("WARLOCKFOREVER_OLD_STONES", found == 1 and "1 old stone button" or found .. " old stone buttons")
+end
+-- The old macros /click these names. Plain stand-ins (not secure: they can't cast or use
+-- anything) that only show the line; a press clicks twice (key down and up), so once a second.
+do
+  local lastSaid = 0
+  local function Pressed()
+    if select(2, UnitClass("player")) ~= "WARLOCK" or GetTime() - lastSaid < 1 then return end
+    lastSaid = GetTime()
+    OldStoneSay()
+  end
+  for _, name in ipairs({ "WarlockForeverSoulstone", "WarlockForeverHealthstone", "WarlockForeverSpellstone",
+    "WarlockForeverFirestone", "WLFHealthstone", "WLFSpellstone", "WLFFirestone" }) do
+    if not _G[name] then
+      local b = CreateFrame("Button", name, UIParent)
+      b:Hide() -- never seen; /click still reaches it
+      b:RegisterForClicks("AnyDown", "AnyUp")
+      b:SetScript("OnClick", Guard("old stone button", Pressed))
     end
   end
 end
@@ -2119,6 +2212,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
     return
   else
     RefreshAll()
+    if event == "PLAYER_ENTERING_WORLD" and not oldNoticeQueued then
+      oldNoticeQueued = true -- once a session, after the login settles
+      C_Timer.After(5, function() Safe(ShowOldStonePopup) end)
+    end
   end
 end)
 GuardScripts(events, "events")
@@ -2256,11 +2353,14 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     db.announce = not db.announce
     Say("Shard Trim chat message " .. OnOff(db.announce))
     if panel and panel:IsShown() and panel.Refresh then panel.Refresh() end
+  elseif msg == "clean" then
+    OldStoneClean()
   elseif msg == "" then
     OpenSettings()
   else
     Say("Shard Trim " .. OnOff(db.shardTrim))
-    Say("/wlf: settings window. /wlf trim | quiet | help")
+    Say("/wlf: settings window. /wlf trim | quiet | clean | help")
+    Say("/wlf clean: removes the old stone buttons from earlier versions.")
     Say("Drain Soul: casting any rank from an action bar trims a full soul bag.")
     Say("Stones: the stone bar (options in /wlf). Shard Trim and Pet buttons: drag them onto your bar from /wlf.")
   end
