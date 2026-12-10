@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Healthstone, Spellstone and Firestone buttons: a stone you make during a fight can now be used (a Spellstone or Firestone put on your weapon) with the next press, before the fight ends (the bar button itself uses it in combat). Before, the button stayed on "create" until you left combat, because the game locks addon buttons in combat. Out of combat, the button now switches to "use" the moment the create cast finishes (and back to "create" if no stone turned up, for example with full bags). During a fight the stone's icon is drawn over the bar button as soon as you make it (the game doesn't redraw macro icons in combat); Blizzard bars and Bartender4.
+- Healthstone, Spellstone and Firestone buttons: click to use the stone, right-click or Shift-click to make one (Shift for key bindings). Both are set up before a fight, so a stone you make mid-fight can be used with the next click; before, the button stayed on "create" until combat ended, because the game locks addon buttons and macros in combat. The button now always shows the stone. Your bar buttons update by themselves.
 - Empty Pet buttons can now also show the Felhunter's Paranoia icon.
 - Summon announce: now off by default (turn it on in settings, "Summoning a player"), and you can choose where the line goes: party/raid chat or /say. Party/raid chat waits until the summon goes off, so a failed or cancelled cast sends nothing; /say is sent on the key press (the game only allows addon /say on a key press outside instances). Clearer wording, and the default message asks people to help click the portal. If you already have it on, it stays on.
 
