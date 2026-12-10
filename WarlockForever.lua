@@ -1744,12 +1744,7 @@ local function BuildPanel()
   Section("Stone bar")
   Hint("Your stones on a small bar of their own. One click makes a stone when you have none and uses it when "
     .. "you do, in combat too. Click the end tab to open or close it.")
-  local function BarRefresh()
-    Safe(SB.Layout)
-    -- in a fight the layout waits until it ends, but what shows can change now (SetAlpha):
-    -- pop-out off hides what popped out; on shows what's needed if the fight started with it on
-    if InCombatLockdown() then Safe(SB.Fade) end
-  end
+  local function BarRefresh() Safe(SB.Layout) end
   Box("Show the stone bar", "stoneBar", "Soulstone, Healthstone, Spellstone and Firestone: only the ones you can make. "
     .. "The icon shows what a click does: the stone, or the Create spell with a + and your Soul Shard count.", nil, BarRefresh)
   local growDD, growLabel = DropRow("Opens", 150, function()
