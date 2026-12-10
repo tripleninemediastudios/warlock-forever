@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Updating from 1.0.1: if your character still has the old Warlock Forever stone buttons (they no longer do anything since the stone bar replaced them), one chat line says so, once per character, a few seconds after you log in.
+
 ## 1.0.2
 
 - New stone bar (on by default, turn it off in settings): your Soulstone, Healthstone, Spellstone and Firestone on a small bar of their own. One click makes a stone when you have none and uses it when you do, in combat too (Spellstone and Firestone go straight onto your main-hand weapon). The icon follows what a click does as soon as your bags change: the stone with its cooldown, or the Create spell with a + and your Soul Shard count. The Soulstone button shows the 30-minute cooldown even with no soulstone in your bags. In a fight a click tries to make the stone first, so with one already in your bags the game may flash a short red "can't carry any more" line before the same click uses it; that's expected. Only the stones you can make show. Row or column, opening right, left, down or up, or auto (away from the nearest screen edge); click the end tab to close or open it (in combat too), and while closed, a stone the tracker would flag (none in your bags, no weapon stone, soulstone ready) pops out by itself, during a fight too (a Healthstone you use, a weapon stone that runs out, a soulstone that's ready again).

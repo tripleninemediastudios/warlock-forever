@@ -1463,6 +1463,31 @@ local function UpdateMacroIcons()
   end
 end
 
+-- 1.0.2 replaced the drag-to-bar stone macros with the stone bar, so an old one left on an
+-- action bar does nothing now. A character that still has one gets one chat line about it,
+-- once (remembered per character), a few seconds after logging in.
+local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthstone",
+  spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
+local function OldStoneNotice()
+  if not (isLock and db) then return end
+  local name, realm = UnitName("player"), GetRealmName()
+  if type(name) ~= "string" or Hidden(name) or type(realm) ~= "string" or Hidden(realm) then return end
+  local key = name .. "-" .. realm
+  db.oldStoneNotice = db.oldStoneNotice or {}
+  if db.oldStoneNotice[key] then return end
+  local numAccount, numChar = GetNumMacros()
+  if (numAccount or 0) + (numChar or 0) == 0 then return end -- maybe not loaded yet: look next login
+  db.oldStoneNotice[key] = true -- looked: never again on this character
+  local map = MacroIndexes()
+  for tag, oldName in pairs(OLD_STONE_MACROS) do
+    if map[tag] or map["name:" .. oldName] then
+      Say("stones now have their own stone bar on screen (options in /wlf). The old Warlock Forever "
+        .. "stone buttons on your action bars no longer do anything: drag them off.")
+      return
+    end
+  end
+end
+
 ---------------------------------------------------------------------------
 -- Settings window (/wlf): its own small window in the same flat style as
 -- Simple Session Tracker. Built on first open only, so it costs nothing until used.
@@ -2119,6 +2144,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
     return
   else
     RefreshAll()
+    if event == "PLAYER_ENTERING_WORLD" and not self.noticeQueued then
+      self.noticeQueued = true -- once a session, after the login settles
+      C_Timer.After(5, function() Safe(OldStoneNotice) end)
+    end
   end
 end)
 GuardScripts(events, "events")
