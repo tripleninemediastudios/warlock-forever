@@ -2260,7 +2260,7 @@ local function BuildPanel()
   local warn = Box("Turn red before it ends", "ccWarn", "Red a few seconds before it ends (Enslave Demon: 20 "
     .. "seconds), so you can recast in time.", 18, CCRefresh)
   DependsOn("ccTimers", warn)
-  DependsOn("ccWarn", Box("Warning sound", "ccSound", "The raid warning sound when a bar turns red.", 36))
+  DependsOn("ccTimers", Box("Warning sound", "ccSound", "The raid warning sound when a bar turns red (with the option above on).", 18))
   Box("Announce in party/raid", "ccAnnounce", "One chat line when it goes off, with the raid mark if there is one: "
     .. "\"Banishing Doomguard (30 s)\". A name the game hides in a fight isn't sent (then the mark alone). Off by default.")
   Gap()
