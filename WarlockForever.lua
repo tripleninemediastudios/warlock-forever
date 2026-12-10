@@ -734,24 +734,7 @@ local sacrificedAt = -DEMONIC_SACRIFICE_TIME
 local soulLinkOn
 -- Is a demon out and alive? true / false, or nil when the game won't say. In a fight the game may
 -- hide the pet's state from addons; then whether your pet action bar is up tells.
-local function Probe() -- TEMPORARY (test build only): what the game hides in a fight; removed before release
-  if not (db and InCombatLockdown()) then return end
-  db.probe = db.probe or {}
-  local function Seen(v) if Hidden(v) then return "hidden" end return tostring(v) end
-  local pe = {}
-  pe.exists = Seen(UnitExists("pet"))
-  pe.dead = Seen(UnitIsDead("pet"))
-  local ok, ui = pcall(HasPetUI)
-  pe.petUI = ok and Seen(ui) or "error"
-  pe.family = Seen(UnitCreatureFamily("pet"))
-  pe.health = Seen(UnitHealth("pet"))
-  pe.buffs = PlayerBuffs and (PlayerBuffs() == nil and "nil" or "list") or "?"
-  pe.when = date("%H:%M:%S")
-  table.insert(db.probe, 1, pe)
-  for i = #db.probe, 31, -1 do db.probe[i] = nil end
-end
 local function DemonOut()
-  pcall(Probe)
   local exists = UnitExists("pet")
   if Hidden(exists) then
     local ok, ui = pcall(HasPetUI)
@@ -830,7 +813,12 @@ local REMINDERS = {
     end },
   { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
     eval = function(b)
-      if not Known(19028) or not DemonOut() then return end
+      if not Known(19028) then return end
+      -- shown with no demon out too (a reminder for after you summon), except when you have no
+      -- demon on purpose: Demonic Sacrifice, or mounted
+      if IsMounted() or GetTime() - sacrificedAt < DEMONIC_SACRIFICE_TIME then return end
+      if b and HasAny(b, 18789, 18790, 18791, 18792) then return end
+      if DemonOut() == false then soulLinkOn = false return "bad", 1, "Missing" end
       if b and HasAny(b, 19028) then soulLinkOn = true return "ok", 1, "On" end
       if InCombatLockdown() or not b then
         -- in a fight the list can leave it out, so only a demon change (or Soul Link cast) tells
@@ -2228,12 +2216,6 @@ do
   local ARMOR_TIME = 30 * 60
   local function Row(key) for _, r in ipairs(REMINDERS) do if r.key == key then return r end end end
   f:SetScript("OnEvent", Guard("sacrifice", function(_, _, unit, _, spellID)
-    if db and InCombatLockdown() then -- TEMPORARY probe (test build only): are cast IDs hidden in a fight?
-      db.probeCast = db.probeCast or {}
-      table.insert(db.probeCast, 1, { unit = tostring(unit), id = Hidden(spellID) and "hidden" or tostring(spellID),
-        when = date("%H:%M:%S") })
-      for i = #db.probeCast, 21, -1 do db.probeCast[i] = nil end
-    end
     if Hidden(spellID) then return end
     if unit == "player" and spellID == DEMONIC_SACRIFICE then
       sacrificedAt = GetTime()

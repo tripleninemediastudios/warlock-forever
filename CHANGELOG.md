@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Tracker in combat: the game hides your buffs from addons during a fight, and the whole tracker used to freeze until it ended. Now the Demon bar follows your demon the whole time (red right away if it dies), countdowns keep counting, and bars refresh every second while you fight. Buff bars (Demon Armor, Soul Link) keep what they showed until the fight ends rather than guess, and casting either one clears its red bar right away, in a fight too. Soul Link turns red in a fight once your demon changes or leaves (that always ends it), until you cast it again. Demonic Sacrifice (the talent) doesn't flag "None out"; the Voidwalker's own Sacrifice still does, as you can summon again.
+- Tracker in combat: the game hides your buffs from addons during a fight, and the whole tracker used to freeze until it ended. Now the Demon bar follows your demon the whole time (red right away if it dies), countdowns keep counting, and bars refresh every second while you fight. Buff bars (Demon Armor, Soul Link) keep what they showed until the fight ends rather than guess, and casting either one clears its red bar right away, in a fight too. Soul Link shows red whenever it isn't up, even with no demon out (a reminder for after you summon), and in a fight once your demon changes or leaves (that always ends it), until you cast it again. Demonic Sacrifice (the talent) doesn't flag "None out"; the Voidwalker's own Sacrifice still does, as you can summon again.
 
 ## 1.0.3
 
