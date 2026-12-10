@@ -728,25 +728,30 @@ end
 -- In a fight the buff list is hidden, but asking for one buff by its spell ID may still be
 -- answered. { exp, dur } when you have one of them, false when you don't, nil when the game
 -- won't say. In a fight a plain "no" may just mean hidden, so it only counts once the game has
--- answered "yes" to one of these in this same fight.
-local answeredInFight = false
+-- answered "yes" for that same buff in this fight (kept per buff, cleared as a fight starts and ends).
+local answeredInFight = {}
+do
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("PLAYER_REGEN_DISABLED")
+  f:RegisterEvent("PLAYER_REGEN_ENABLED")
+  f:SetScript("OnEvent", function() answeredInFight = {} end)
+end
 local function AuraByID(...)
   local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
   if not get then return nil end
-  local fight = InFight()
-  if not fight then answeredInFight = false end
+  local fight, group = InFight(), (select(1, ...))
   for i = 1, select("#", ...) do
     local ok, a = pcall(get, (select(i, ...)))
     if not ok or Hidden(a) then return nil end
     if a then
-      if fight then answeredInFight = true end
+      if fight then answeredInFight[group] = true end
       local dur, exp = a.duration, a.expirationTime
       if Hidden(dur) then dur = nil end
       if Hidden(exp) then exp = nil end
       return { dur = dur, exp = exp }
     end
   end
-  if fight and not answeredInFight then return nil end
+  if fight and not answeredInFight[group] then return nil end
   return false
 end
 
@@ -781,6 +786,7 @@ end
 -- Each row: eval(buffs) returns status ("ok" / "warn" / "bad"), fill (0-1), right-hand text,
 -- or nothing to hide the row (e.g. a spell you don't know yet).
 local weaponMax = 30 * 60
+local REMINDERS_ARMOR -- set right after the list
 local REMINDERS = {
   { key = "rArmor", label = "Demon Armor",
     icon = function() return GetSpellTexture(Known(706) and 706 or 687) end,
@@ -791,7 +797,11 @@ local REMINDERS = {
         -- buffs hidden (in combat): ask for each rank by ID; if that's hidden too (or the timer
         -- is), "?" keeps what it showed and a running countdown keeps counting
         a = AuraByID(706, 1086, 11733, 11734, 11735, 687, 696)
-        if a == nil or (a and not (a.exp and a.dur)) then return "?" end
+        if a == nil then return "?" end
+        if a and not (a.exp and a.dur) then -- on, timer hidden: keep a running countdown, else "On"
+          local last = REMINDERS_ARMOR and REMINDERS_ARMOR.last
+          if last and last.ends then return "?" end
+        end
       end
       if a then return Timed(a) end
       return "bad", 1, "Missing"
@@ -894,6 +904,7 @@ local REMINDERS = {
     end },
 }
 for _, r in ipairs(REMINDERS) do defaults[r.key] = not r.off end -- off = not on by default
+REMINDERS_ARMOR = REMINDERS[1] -- the Demon Armor row reads its own memory (see above)
 defaults.reminders = true
 defaults.remindLocked = false -- unlocked at first so you can drag it where you want
 defaults.trackAttention = true -- on: bars only pop up when something is missing or ready
