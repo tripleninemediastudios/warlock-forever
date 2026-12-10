@@ -1068,32 +1068,19 @@ for _, s in ipairs(STONE_BUTTONS) do
     -- mid-fight can't switch the button to "use"; the [combat] lines use it from this macro
     -- instead (the create line fails while you hold one: each stone is unique). Only your best
     -- known rank's stones, to stay under the macro size limit.
-    -- The icon line can't be rewritten mid-fight either, so with no stone it picks by itself:
-    -- in combat the stone (dim with 0 until you make one, then lit with 1), out of combat the
-    -- create spell. The macro's own icon is then the question mark, which lets the game show it.
     body = function()
       local body = StateLine(s.itemID, creates) .. ClickBody(s.name)
       if s.have then return s.apply and (body .. "\n/use 16") or body end
       for _, r in ipairs(s.ranks) do
         if Known(r[1]) then
-          local create = LocalName(r[1], nil)
-          local item = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(r[2])
-          if type(item) ~= "string" or item == "" or Hidden(item) then item = "item:" .. r[2] end
-          local tip = create and ("#showtooltip [combat] " .. item .. "; " .. create .. "()\n") or StateLine(nil, creates)
           local extra = ""
           for k = 2, #r do extra = extra .. "\n/use [combat] item:" .. r[k] end
           if s.apply then extra = extra .. "\n/use [combat] 16" end
-          local full = tip .. ClickBody(s.name) .. extra
-          if #full + #("\n#wlf " .. s.key) <= 255 then return full end -- with the "#wlf" tag; a long name: plain create only
+          if #body + #extra <= 255 then body = body .. extra end -- a long spell name: plain create only
           break
         end
       end
       return body
-    end,
-    -- no stone: the question mark, so the icon line above decides what shows
-    macroIcon = function()
-      if s.have then return nil end
-      for _, r in ipairs(s.ranks) do if Known(r[1]) then return "INV_Misc_QuestionMark" end end
     end,
     icon = function() return s.icon or GetItemIcon(fallback) end }
   ACTIONS[#ACTIONS + 1] = a
@@ -1132,7 +1119,7 @@ for i = 1, PET_BUTTONS do
   PET_ACTIONS[i] = a
 end
 
-local function MacroIcon(a) return (a.macroIcon and a.macroIcon()) or a.icon() or "INV_Misc_QuestionMark" end
+local function MacroIcon(a) return a.icon() or "INV_Misc_QuestionMark" end
 -- The macro's name is a blank space so no text shows on your action button. Each one is
 -- found by its last line instead, "#wlf <key>" (a # line the game ignores).
 local BLANK_NAME = " "
@@ -1347,7 +1334,7 @@ local function BuildPanel()
     b:SetScript("OnDragStart", function() Safe(PickupAction, a) end)
     b:SetScript("OnClick", function() Safe(PickupAction, a) end)
     b.Refresh = function(self)
-      local icon = a.panelIcon and a.panelIcon() or a.icon() or MacroIcon(a) -- the real icon, never the question mark
+      local icon = a.panelIcon and a.panelIcon() or MacroIcon(a)
       if type(icon) == "string" and not icon:find("\\") then icon = "Interface\\Icons\\" .. icon end
       self.icon:SetTexture(icon)
     end
