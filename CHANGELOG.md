@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- If you updated from 1.0.1 and still have the old stone buttons on your action bars (they stopped working when the stone bar replaced them), a one-time chat line now tells you to remove them.
+- If you still have the old stone buttons from 1.0.1 or earlier on your action bars (they stopped working when the stone bar replaced them in 1.0.2), a one-time chat line now tells you how to remove them.
 
 ## 1.0.2
 

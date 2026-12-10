@@ -1416,7 +1416,7 @@ local function MacroIndexes()
   local first = (MAX_ACCOUNT_MACROS or 120) + 1
   for i = first, first + (perChar or 0) - 1 do
     local name, _, body = GetMacroInfo(i)
-    local tag = body and body:match("#wlf (%S+)%s*$")
+    local tag = type(body) == "string" and not Hidden(body) and body:match("#wlf (%S+)%s*$")
     if tag then map[tag] = i elseif name then map["name:" .. name] = i end
   end
   return map
@@ -1466,6 +1466,7 @@ end
 -- 1.0.2 replaced the drag-to-bar stone macros with the stone bar, so an old one left on an
 -- action bar does nothing now. A character that still has one gets one chat line about it,
 -- once (remembered per character), a few seconds after logging in.
+local oldNoticeQueued = false
 local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthstone",
   spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
 local function OldStoneNotice()
@@ -1479,12 +1480,12 @@ local function OldStoneNotice()
   -- on the next login or /reload
   local _, numChar = GetNumMacros()
   if (numChar or 0) == 0 then return end
-  db.oldStoneNotice[key] = true -- looked: never again on this character
   local map = MacroIndexes()
+  db.oldStoneNotice[key] = true -- looked: never again on this character
   for tag, oldName in pairs(OLD_STONE_MACROS) do
     if map[tag] or map["name:" .. oldName] then
-      Say("your stones now have their own bar (options in /wlf). The old stone buttons on your action "
-        .. "bars don't work anymore: drag them off and delete them in /macro.")
+      Say("your stones now have their own bar (settings in /wlf). The old stone buttons from earlier versions "
+        .. "no longer work: Shift-drag them off your action bars, then delete the unnamed stone macros in /macro.")
       return
     end
   end
@@ -2146,8 +2147,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
     return
   else
     RefreshAll()
-    if event == "PLAYER_ENTERING_WORLD" and not self.noticeQueued then
-      self.noticeQueued = true -- once a session, after the login settles
+    if event == "PLAYER_ENTERING_WORLD" and not oldNoticeQueued then
+      oldNoticeQueued = true -- once a session, after the login settles
       C_Timer.After(5, function() Safe(OldStoneNotice) end)
     end
   end
