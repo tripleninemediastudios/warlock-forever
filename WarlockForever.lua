@@ -1041,6 +1041,7 @@ function SB.Needed(d, buffs)
   for _, r in ipairs(REMINDERS) do
     if r.key == d.need then
       local ok, status = pcall(r.eval, buffs)
+      if ok and status == "?" then return "?" end -- the game hides it right now (combat): can't tell
       return ok and (status == "bad" or status == "warn")
     end
   end
@@ -1071,6 +1072,7 @@ function SB.Make(d, i)
   b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
   b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
   b:SetScript("OnEnter", Guard("stone bar", function(self)
+    if self:GetAlpha() == 0 then return end -- a reserved spot (closed bar, in combat): not there yet
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     if self.held then GameTooltip:SetItemByID(self.held)
     elseif self.create then GameTooltip:SetSpellByID(self.create[1])
@@ -1197,6 +1199,7 @@ function SB.Layout()
     b:SetAttribute("wlf-closed", closedOff)
     local off = collapsed and closedOff or (not collapsed and openOff) or nil
     b:ClearAllPoints()
+    b:SetAlpha(1)
     if off then
       SB.Place(b, h, grow, off)
       b:Show()
@@ -1217,10 +1220,51 @@ end
 
 -- The fight is starting: every click now makes-or-uses (the last moment buttons can change).
 -- All of them, shown or not, as the tab can open the bar mid-fight.
+-- Closed bar: buttons can't be shown during a fight, so every stone you can make gets a spot
+-- now (the ones needed first), and the others wait there invisible until the tracker check
+-- flags them (a Healthstone used, a weapon stone run out, a soulstone ready). The game doesn't
+-- let us turn a button's clicks off in combat, so a waiting spot still takes a click.
 function SB.CombatStart()
   if not (db and db.stoneBar and SB.frame:IsShown()) then return end
+  local list, h = {}, SB.handle
+  local grow = h:GetAttribute("grow")
   for _, b in ipairs(SB.list) do
-    if b:GetAttribute("wlf-open") then SB.Attrs(b, true) end
+    if b:GetAttribute("wlf-open") then
+      SB.Attrs(b, true)
+      b.wasNeeded = b:GetAttribute("wlf-closed") ~= nil -- what it shows when the game hides the answer
+      list[#list + 1] = b
+    end
+  end
+  -- needed ones keep their places; the rest line up after them
+  table.sort(list, function(a, b)
+    local ca, cb = a:GetAttribute("wlf-closed"), b:GetAttribute("wlf-closed")
+    if (ca ~= nil) ~= (cb ~= nil) then return ca ~= nil end
+    return (ca or a:GetAttribute("wlf-open")) < (cb or b:GetAttribute("wlf-open"))
+  end)
+  for i, b in ipairs(list) do b:SetAttribute("wlf-closed", SB.GAP + (i - 1) * (SB.BTN + SB.GAP)) end
+  if h:GetAttribute("closed") then
+    for _, b in ipairs(list) do
+      b:ClearAllPoints()
+      SB.Place(b, h, grow, b:GetAttribute("wlf-closed"))
+      b:SetAlpha(b.wasNeeded and 1 or 0)
+      b:Show()
+    end
+  end
+  SB.Fade(true) -- the fight is starting (the lock comes right after this event)
+end
+
+-- In a fight with the bar closed: a stone shows only while the tracker check flags it.
+-- (SetAlpha is allowed in combat.) Open bar, or out of combat: everything shown is visible.
+function SB.Fade(fight)
+  local closed = (fight or InCombatLockdown()) and SB.handle:GetAttribute("closed")
+  local buffs = closed and PlayerBuffs() or nil
+  for _, b in ipairs(SB.list) do
+    if not closed then
+      b:SetAlpha(1)
+    elseif b:IsShown() then
+      local need = SB.Needed(b.def, buffs)
+      if need ~= "?" then b:SetAlpha(need and 1 or 0) end -- can't tell: keep what it shows
+    end
   end
 end
 
@@ -1229,6 +1273,7 @@ function SB.PaintAll()
   for _, btn in ipairs(SB.list) do
     if btn:GetAttribute("wlf-open") then Safe(SB.Paint, btn) end -- hidden ones too: the tab may open them
   end
+  if InCombatLockdown() then Safe(SB.Fade) end
 end
 
 -- Many events at once (bags, auras): one layout a moment later.
