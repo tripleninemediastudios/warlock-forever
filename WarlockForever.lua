@@ -944,13 +944,14 @@ SB.frame:SetClampedToScreen(true)
 SB.frame:Hide()
 
 -- the four stones: { create spell, item IDs... } best first; which tracker bar says it's needed
+-- The bar's order, from the tab out; in a fight the waiting spots use it too (SB.CombatStart).
 SB.defs = {
-  { key = "stone", label = "Soulstone", need = "rSoulstone", ranks = {} },
   { key = "healthstone", label = "Healthstone", need = "rHealthstone", ranks = STONE_BUTTONS[1].ranks },
+  { key = "stone", label = "Soulstone", need = "rSoulstone", ranks = {} },
   { key = "spellstone", label = "Spellstone", need = "rWeapon", apply = true, ranks = STONE_BUTTONS[2].ranks },
   { key = "firestone", label = "Firestone", need = "rWeapon", apply = true, ranks = STONE_BUTTONS[3].ranks },
 }
-for i, s in ipairs(SOULSTONES) do SB.defs[1].ranks[i] = { s[2], s[1] } end
+for i, s in ipairs(SOULSTONES) do SB.defs[2].ranks[i] = { s[2], s[1] } end
 
 -- the stone you hold (item ID) and your best create rank ({ spell, items... }), either may be nil
 function SB.State(d)
