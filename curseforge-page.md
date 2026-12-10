@@ -1,7 +1,7 @@
 # CurseForge listing: Warlock Forever
 
 **Name:** Warlock Forever
-**Summary (one line):** Warlock helpers for WoW Forever: Soul Shards that never overflow, one-button stones, pet buttons that follow your demon, a Nightfall alert and a clean buff tracker.
+**Summary (one line):** Warlock helpers for WoW Forever: Soul Shards that never overflow, a stone bar that works in combat, pet buttons that follow your demon, a Nightfall alert and a clean buff tracker.
 **Category:** Class: Warlock (secondary: Buffs & Debuffs)
 **Game versions:** Classic / WoW Forever (Interface 16001)
 **License:** MIT
@@ -16,6 +16,8 @@
 
 Cast Drain Soul from your action bar with your soul bag full, and the Soul Shard in its last slot is deleted in the same press, so the new shard has room instead of landing in your other bags. It only ever deletes Soul Shards, only from your soul bag (never your other bags or the bank), and works with any rank of Drain Soul on any action bar, cast straight or from your own macro: no special button needed. Tip: Rank 1 gives the same shard for much less mana.
 
+Prefer a button? Drag the **Shard Trim** button onto a bar from the settings: a press with your soul bag full deletes one shard, even with auto trim off. Turn on "also delete shards in other bags" and, while the soul bag is full, the button deletes a stray shard from your backpack or another carried bag instead (never the bank), one per press.
+
 ### Stone bar
 
 Your Soulstone, Healthstone, Spellstone and Firestone on a small bar of their own (turn it off in settings if you don't want it). One click makes a stone when you have none and uses it when you do, in combat too (Spellstone and Firestone go straight onto your main-hand weapon). The icon follows what a click does as soon as your bags change: the stone with its cooldown, or the Create spell with a + and your Soul Shard count. Only the stones you can make show. Row or column, opening right, left, down or up, or auto (away from the nearest screen edge); click the end tab to close or open it (in combat too), and while closed, a stone the tracker would flag (none in your bags, no weapon stone, soulstone ready) pops out by itself. Drag the end tab to move it, lock it in settings.
@@ -26,6 +28,7 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 
 | Button | What it does |
 |---|---|
+| **Shard Trim** | A press with your soul bag full deletes one Soul Shard (optionally a stray one from your other bags first) |
 | **Pet 1-4** | Pick an ability or pet command per demon for each button. Pet 1 starts as each demon's key ability (Sacrifice, Seduction, Spell Lock, Fire Shield) and Pet 2 its second; Pet 3 and 4 start empty. The button does the right one for the demon you have out |
 
 ### Tracker
@@ -69,7 +72,7 @@ Off by default: turn it on and casting Ritual of Summoning sends one chat line s
 
 ### Settings
 
-One small window (`/wlf`) in three columns: Soul Shards and summoning, the Nightfall alert, and the tracker with its bars, with every button for your bar together below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (your tracker position and bar buttons stay).
+One small window (`/wlf`) in three columns: Soul Shards, summoning and the stone bar; the Nightfall alert; and the tracker with its bars, with the Pet buttons below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (where you put the tracker and the stone bar, and the buttons on your bars, stay).
 
 ### Light and quiet
 

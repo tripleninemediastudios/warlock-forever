@@ -31,7 +31,7 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = false,
   nightfall = true, nightfallSound = true, shardMin = 5,
-  ssTracker = false, summonAnnounce = false, summonChannel = "group" }
+  ssTracker = false, summonAnnounce = false, summonChannel = "group", shardOtherBags = false }
 local db
 -- Warlocks only: on any other class the addon stays idle (no events, no deleting, no
 -- macros, no tracker) and the settings window says so. Known once the addon has loaded.
@@ -112,16 +112,21 @@ local function IsSoulBag(bag)
 end
 
 -- The only place anything is deleted. Every guard must pass, or nothing happens:
---  1. the bag is one you carry: an equipped bag (never the backpack or the bank),
---  2. the game says it is a soul bag,
+--  1. the bag is one you carry: an equipped bag, or the backpack only for a stray from the
+--     Shard Trim button with "other bags" turned on (never the bank),
+--  2. the game says it is a soul bag (a stray: the game says it is not one),
 --  3. nothing is on your cursor,
 --  4. the item in that slot is a Soul Shard,
 --  5. after picking it up, the item on the cursor is still a Soul Shard.
 -- If any check fails after the pickup, the item is put straight back.
-local function DeleteShardAt(bag, slot)
+local BACKPACK = 0
+local function DeleteShardAt(bag, slot, stray)
   if type(bag) ~= "number" or type(slot) ~= "number" then return false end
-  if bag < FIRST_BAG or bag > LAST_BAG then return false end
-  if not IsSoulBag(bag) then return false end
+  if bag < (stray and BACKPACK or FIRST_BAG) or bag > LAST_BAG then return false end
+  if bag ~= BACKPACK then
+    local soul, _, known = IsSoulBag(bag)
+    if not known or soul ~= not stray then return false end
+  end
   local id = C.GetContainerItemID(bag, slot)
   if Hidden(id) or id ~= SHARD_ID then return false end
   if GetCursorInfo() then return false end -- never delete something you are holding
@@ -141,17 +146,32 @@ end
 -- One trim per key press: the button fires on key down and up, and the action bar hook
 -- runs too, while the game may not have updated the bag yet. After a run, further runs
 -- wait until the bag has updated (or 1.5 s), so one press can never delete twice.
+-- button: pressed from the Shard Trim button (works even with auto trim off). With "other
+-- bags" on, that press deletes a stray Soul Shard (backpack or a carried bag, never the bank)
+-- instead, while the soul bag is full; with room in the soul bag, strays are good shards and
+-- stay. One per press, so a press never both trims and cleans.
 local trimBusyUntil = 0
 local function TrimLog(what, bag, slot)
   db.trimLog = db.trimLog or {}
   table.insert(db.trimLog, 1, { when = date("%Y-%m-%d %H:%M:%S"), what = what, bag = bag, slot = slot })
   while #db.trimLog > 20 do table.remove(db.trimLog) end
 end
-local function TrimShards()
-  if not (isLock and db and db.shardTrim) or GetCursorInfo() then return end
+local function FindStray(isSoul)
+  for bag = BACKPACK, LAST_BAG do
+    if not isSoul[bag] then
+      for slot = 1, C.GetContainerNumSlots(bag) do
+        local id = C.GetContainerItemID(bag, slot)
+        if not Hidden(id) and id == SHARD_ID then return bag, slot end
+      end
+    end
+  end
+end
+local function TrimShards(button)
+  if not (isLock and db) or GetCursorInfo() then return end
+  if not button and not db.shardTrim then return end
   if GetTime() < trimBusyUntil then return end
   trimBusyUntil = GetTime() + 0.3 -- the same press (down, up, action bar hook)
-  local soulBags, free = {}, 0
+  local soulBags, isSoul, free, inSoul = {}, {}, 0, 0
   for bag = FIRST_BAG, LAST_BAG do
     local slots = C.GetContainerNumSlots(bag)
     if slots > 0 then
@@ -159,27 +179,44 @@ local function TrimShards()
       if not known then return end -- a bag's type is hidden right now: do nothing at all
       if soul then
         free = free + f
+        inSoul = inSoul + slots - f -- a soul bag only holds shards
         soulBags[#soulBags + 1] = bag
+        isSoul[bag] = true
       end
     end
   end
-  if #soulBags == 0 then return end -- no soul bag: never delete anything
-  local deleted = false
-  if free == 0 then
-    for _, bag in ipairs(soulBags) do
-      local slot = C.GetContainerNumSlots(bag)
-      if DeleteShardAt(bag, slot) then
-        deleted = true
-        TrimLog("soul bag full", bag, slot)
+  if #soulBags == 0 or free > 0 then return end -- no soul bag, or room in it: nothing to do
+  local what, bag, slot
+  -- the game's shard count says some are outside the soul bag: only then look for one
+  local total = GetItemCount(SHARD_ID)
+  if button and db.shardOtherBags and (Hidden(total) or total > inSoul) then
+    local b, s = FindStray(isSoul)
+    if b and DeleteShardAt(b, s, true) then what, bag, slot = "other bag", b, s end
+  end
+  if not what then
+    for _, b in ipairs(soulBags) do
+      local s = C.GetContainerNumSlots(b)
+      if DeleteShardAt(b, s) then
+        what, bag, slot = "soul bag full", b, s
         break
       end
     end
   end
-  if deleted then
+  if what then
+    TrimLog(what, bag, slot)
     trimBusyUntil = GetTime() + 1.5 -- until the bag has updated
-    if db.announce then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
+    if db.announce then
+      Say(what == "other bag" and "deleted 1 Soul Shard from your other bags."
+        or "soul bag full, deleted 1 Soul Shard from its last slot.")
+    end
   end
 end
+
+-- The Shard Trim button (drag it to your bar from the settings, or /click it in your own
+-- macro). A plain button: deleting needs your key press, and the press comes with the click.
+local trimButton = CreateFrame("Button", "WarlockForeverShardTrim", UIParent)
+trimButton:RegisterForClicks("AnyDown", "AnyUp") -- one delete per press either way (trimBusyUntil)
+trimButton:SetScript("OnClick", function() Safe(TrimShards, true) end)
 
 -- Drain Soul from any action bar button (the spell itself or your own macro) also
 -- trims, in the same key press. The hook runs after the game's own UseAction.
@@ -1028,6 +1065,13 @@ function SB.Paint(b)
   b.icon:SetDesaturated(not held and shards == 0)
   b.plus:SetShown(not held and create and true or false)
   b.count:SetText((not held and create) and tostring(shards) or "")
+  SB.Cooldown(b)
+end
+
+-- Just the cooldown swipe (item cooldowns change often: this stays cheap).
+function SB.Cooldown(b)
+  local d, id = b.def, b.itemID
+  if not id then return end
   local start, dur = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(id)
   if Hidden(start) or Hidden(dur) then start, dur = nil, nil end
   if d.key == "stone" and not (start and dur and dur > 1.5) and db.ssUsedAt then
@@ -1140,14 +1184,8 @@ do
     SB.frame:StartMoving()
   end))
   -- only a move that started (never in combat: the game blocks moving the bar then)
-  h:SetScript("OnDragStop", Guard("stone bar", function()
-    if not SB.moving or InCombatLockdown() then return end
-    SB.moving = false
-    SB.frame:StopMovingOrSizing()
-    local point, _, rel, x, y = SB.frame:GetPoint()
-    db.stoneBarPos = { point, rel, x, y }
-    if db.stoneBarGrow == "rowAuto" or db.stoneBarGrow == "colAuto" then SB.Layout() end -- auto: may turn around
-  end))
+  -- (a drag still going when a fight starts is finished by SB.Layout once the fight is over)
+  h:SetScript("OnDragStop", Guard("stone bar", function() SB.StopMove() end))
   h:SetScript("OnEnter", Guard("stone bar", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Warlock Forever stones")
@@ -1156,6 +1194,17 @@ do
     GameTooltip:Show()
   end))
   h:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+function SB.StopMove(fromLayout)
+  if not SB.moving or InCombatLockdown() then return end
+  SB.moving = false
+  SB.frame:StopMovingOrSizing()
+  local point, _, rel, x, y = SB.frame:GetPoint()
+  db.stoneBarPos = { point, rel, x, y }
+  if not fromLayout and (db.stoneBarGrow == "rowAuto" or db.stoneBarGrow == "colAuto") then
+    SB.Layout() -- auto: may turn around
+  end
 end
 
 -- Which way the bar opens from its tab: right, left, down or up. Auto: a row opens away from
@@ -1179,6 +1228,7 @@ end
 -- for both states (wlf-open, wlf-closed; none = hidden) for the tab's in-combat switch.
 function SB.Layout()
   if InCombatLockdown() or not db then return end
+  if SB.moving then SB.StopMove(true) end
   local f, h = SB.frame, SB.handle
   if not (isLock and db.stoneBar) then f:Hide() return end
   local grow, collapsed = SB.Grow(), db.stoneBarCollapsed and true or false
@@ -1250,6 +1300,10 @@ function SB.CombatStart()
     if ca then return ca < cb end
     return SB.WAIT_ORDER[a.def.key] < SB.WAIT_ORDER[b.def.key]
   end)
+  -- "Pop out what you need" off: a closed bar stays closed (only the tab), in a fight too.
+  -- The setting is read once here: a change during the fight applies when it ends.
+  SB.fightAuto = db.stoneBarAuto and true or false
+  if not SB.fightAuto then SB.Fade(true) return end
   for i, b in ipairs(list) do b:SetAttribute("wlf-closed", SB.GAP + (i - 1) * (SB.BTN + SB.GAP)) end
   if h:GetAttribute("closed") then
     for _, b in ipairs(list) do
@@ -1271,7 +1325,7 @@ function SB.Fade(fight)
     if not closed then
       b:SetAlpha(1)
     elseif b:IsShown() then
-      local need = SB.Needed(b.def, buffs)
+      local need = SB.fightAuto and SB.Needed(b.def, buffs)
       if need ~= "?" then b:SetAlpha(need and 1 or 0) end -- can't tell: keep what it shows
     end
   end
@@ -1283,6 +1337,13 @@ function SB.PaintAll()
     if btn:GetAttribute("wlf-open") then Safe(SB.Paint, btn) end -- hidden ones too: the tab may open them
   end
   if InCombatLockdown() then Safe(SB.Fade) end
+end
+
+function SB.CooldownAll()
+  if not (db and db.stoneBar and SB.frame:IsShown()) then return end
+  for _, btn in ipairs(SB.list) do
+    if btn:GetAttribute("wlf-open") then Safe(SB.Cooldown, btn) end
+  end
 end
 
 -- Many events at once (bags, auras): one layout a moment later.
@@ -1299,10 +1360,13 @@ end
 
 ---------------------------------------------------------------------------
 -- Draggable actions: the settings window makes a character macro and puts it on your
--- cursor, so you drop it on any action bar like a spell. Pet 1-4 only (the stones have
--- their own bar, 4b).
+-- cursor, so you drop it on any action bar like a spell. Shard Trim and Pet 1-4 (the stones
+-- have their own bar, 4b).
 ---------------------------------------------------------------------------
-local ACTIONS = {}
+local ACTIONS = {
+  { key = "trim", label = "Shard Trim", macro = "WLF Shard Trim", body = "/click WarlockForeverShardTrim",
+    icon = function() return GetItemIcon(SHARD_ID) end },
+}
 -- Pet macros are plain /cast lines with [pet:Imp]-style conditions, so the game itself
 -- swaps the button's icon (#showtooltip) and ability the moment you change demons,
 -- in combat too. Pet commands use their own slash commands with the same condition.
@@ -1612,9 +1676,22 @@ local function BuildPanel()
   Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag "
     .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item "
     .. "or any other bag.")
-  DependsOn("shardTrim", Box("Chat line when a shard is deleted", "announce", nil, 18))
-  Hint("Tip: put Rank 1 Drain Soul from your spellbook on your bar. Same shard for much less mana, and "
-    .. "Shard Trim works with every rank.")
+  Box("Chat line when a shard is deleted", "announce", nil, 18)
+  do -- the Shard Trim button: drag it to your bar, with its own option beside it
+    local b = DragButton(ACTIONS[1], x + 2, y, false)
+    b:SetSize(30, 30)
+    local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    t:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, -1)
+    t:SetWidth(COL_WIDTH - 44)
+    t:SetJustifyH("LEFT")
+    t:SetText("Shard Trim button: drag onto a bar. A press with your soul bag full deletes one Soul Shard "
+      .. "(works with auto trim off too).")
+    y = y - math.max(34, math.ceil(t:GetStringHeight()) + 6)
+  end
+  Box("Button: also delete shards in other bags", "shardOtherBags", "Only for the Shard Trim button. While your soul "
+    .. "bag is full, a press deletes a Soul Shard from your backpack or another carried bag instead (never the bank), "
+    .. "one per press. With room in the soul bag they're left alone. Only Soul Shards, each one checked twice. "
+    .. "Leave it off if you keep extra shards outside the soul bag on purpose.")
   Gap()
 
   Section("Summoning a player")
@@ -1994,7 +2071,6 @@ events:SetScript("OnEvent", function(self, event, arg1)
     for k, v in pairs(defaults) do
       if db[k] == nil then db[k] = v end
     end
-    db.shardOtherBags = nil -- an option from test builds, removed before release
     if db.stoneBarVertical ~= nil then -- a test-build option: "Up and down" became "Opens"
       if db.stoneBarVertical and db.stoneBarGrow == "rowAuto" then db.stoneBarGrow = "colAuto" end
       db.stoneBarVertical = nil
@@ -2016,7 +2092,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
     end
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
-      "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_REGEN_DISABLED", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN" }) do
+      "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_REGEN_DISABLED", "BAG_UPDATE_COOLDOWN" }) do
       self:RegisterEvent(e)
     end
     self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
@@ -2032,8 +2108,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
     SB.Queue()
   elseif event == "PLAYER_REGEN_DISABLED" then
     Safe(SB.CombatStart) -- the last moment the stone bar's clicks can change
-  elseif event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
-    Safe(SB.PaintAll)
+  elseif event == "BAG_UPDATE_COOLDOWN" then
+    Safe(SB.CooldownAll) -- only the swipes: the icons follow bags and buffs (SB.Queue)
   elseif event == "BAG_UPDATE_DELAYED" then
     Safe(SB.PaintAll) -- the icons follow your bags at once, in combat too
     SB.Queue()
@@ -2186,6 +2262,6 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     Say("Shard Trim " .. OnOff(db.shardTrim))
     Say("/wlf: settings window. /wlf trim | quiet | help")
     Say("Drain Soul: casting any rank from an action bar trims a full soul bag.")
-    Say("Stone and Pet buttons: drag them onto your bar from /wlf.")
+    Say("Stones: the stone bar (options in /wlf). Shard Trim and Pet buttons: drag them onto your bar from /wlf.")
   end
 end)
