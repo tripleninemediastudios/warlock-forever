@@ -1182,6 +1182,83 @@ local function UpdateMacroIcons()
   end
 end
 
+-- Stone icon in combat. The game doesn't redraw macro icons during a fight (and they can't be
+-- edited then), so a stone made mid-fight would keep showing "Create" until the fight ends.
+-- Instead its icon is laid over the bar button(s) holding that stone macro: Blizzard bars and
+-- Bartender4. The slots are found once as a fight starts; then only bag changes update it.
+-- Plain textures, nothing secure: the button itself is untouched. Gone when the fight ends.
+local StoneOverlay = {}
+do
+  local frames = {} -- stone key -> bar buttons showing that macro (found at the fight's start)
+  local BAR_BUTTONS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
+    "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
+  local function SlotOf(btn)
+    local slot = btn._state_type == "action" and btn._state_action or btn.action
+    if type(slot) ~= "number" and btn.GetAttribute then slot = tonumber(btn:GetAttribute("action")) end
+    return type(slot) == "number" and slot or nil
+  end
+  -- which stone (if any) a bar slot holds: by its macro, or by the spell / item the macro shows
+  local function StoneAt(slot, byIndex)
+    local kind, id, sub = GetActionInfo(slot)
+    if kind ~= "macro" or Hidden(id) or not id then return nil end
+    if byIndex[id] then return byIndex[id] end
+    if GetActionText(slot) ~= BLANK_NAME then return nil end -- spell / item match: only our own blank-named macros
+    if sub == "spell" and STONE_CREATES[id] then return STONE_CREATES[id].s end
+    for _, s in ipairs(STONE_BUTTONS) do
+      for _, r in ipairs(s.ranks) do
+        for k = 2, #r do if r[k] == id then return s end end
+      end
+    end
+  end
+  function StoneOverlay.Scan()
+    for _, list in pairs(frames) do for _, btn in ipairs(list) do if btn.wlfStone then btn.wlfStone:Hide() end end end
+    wipe(frames)
+    local map, byIndex = MacroIndexes(), {}
+    for _, a in ipairs(STONE_ACTIONS) do
+      local i = FindMacro(a, map)
+      if i > 0 then for _, s in ipairs(STONE_BUTTONS) do if s.key == a.key then byIndex[i] = s end end end
+    end
+    local function Check(btn)
+      if not (btn and btn.IsVisible and btn:IsVisible()) then return end
+      local slot = SlotOf(btn)
+      local s = slot and StoneAt(slot, byIndex)
+      if not s then return end
+      if not btn.wlfStone then
+        local t = btn:CreateTexture(nil, "OVERLAY", nil, 7)
+        local icon = btn.icon or btn.Icon or _G[(btn:GetName() or "") .. "Icon"]
+        if icon then t:SetAllPoints(icon) else t:SetAllPoints(btn) end
+        t:Hide()
+        btn.wlfStone = t
+      end
+      frames[s.key] = frames[s.key] or {}
+      table.insert(frames[s.key], btn)
+    end
+    for _, prefix in ipairs(BAR_BUTTONS) do for i = 1, 12 do Check(_G[prefix .. i]) end end
+    if _G.BT4Button1 then for i = 1, 180 do Check(_G["BT4Button" .. i]) end end
+  end
+  -- in a fight, a stone you didn't have at its start but have now: its icon over the button
+  function StoneOverlay.Update()
+    local fight = InCombatLockdown()
+    for _, s in ipairs(STONE_BUTTONS) do
+      local list = frames[s.key]
+      if list then
+        local icon
+        if fight and not s.have then
+          for _, r in ipairs(s.ranks) do
+            for k = 2, #r do
+              local n = not icon and GetItemCount(r[k])
+              if n and not Hidden(n) and n > 0 then icon = GetItemIcon(r[k]) end
+            end
+          end
+        end
+        for _, btn in ipairs(list) do
+          if icon then btn.wlfStone:SetTexture(icon); btn.wlfStone:Show() else btn.wlfStone:Hide() end
+        end
+      end
+    end
+  end
+end
+
 ---------------------------------------------------------------------------
 -- Settings window (/wlf): its own small window in the same flat style as
 -- Simple Session Tracker. Built on first open only, so it costs nothing until used.
@@ -1779,7 +1856,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:Hide()
       return -- not a warlock: nothing else is listened to, nothing runs
     end
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
       self:RegisterEvent(e)
@@ -1797,7 +1874,13 @@ events:SetScript("OnEvent", function(self, event, arg1)
     Safe(UpdateSoulstone)
     UpdateStoneButtons()
     Safe(UpdateMacroIcons)
+    Safe(StoneOverlay.Update) -- a stone made mid-fight: its icon over the bar button
     QueueReminders()
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    Safe(StoneOverlay.Scan) -- a fight starts: find the bar buttons holding the stone macros
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    RefreshAll() -- the real icons are back
+    Safe(StoneOverlay.Update) -- out of the fight: hides the overlays
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
   else
