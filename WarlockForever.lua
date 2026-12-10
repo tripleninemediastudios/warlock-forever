@@ -1168,7 +1168,10 @@ end
 for i, d in ipairs(SB.defs) do SB.list[i] = SB.Make(d, i) end
 
 -- The handle: click to open or close the bar, drag to move it (unlocked, out of combat).
-SB.handle = CreateFrame("Button", nil, SB.frame)
+-- A secure handler, so open/close works in combat too: the game lets this small snippet show,
+-- hide and place our buttons during a fight. Both layouts (open, closed) are worked out before
+-- (SB.Layout); the snippet only switches between them.
+SB.handle = CreateFrame("Button", "WarlockForeverStoneBarTab", SB.frame, "SecureHandlerClickTemplate")
 do
   local h = SB.handle
   local bg = h:CreateTexture(nil, "BACKGROUND")
@@ -1177,60 +1180,91 @@ do
   h.text = h:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   h.text:SetPoint("CENTER")
   h:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  h:RegisterForClicks("AnyUp")
   h:RegisterForDrag("LeftButton")
-  h:SetScript("OnClick", function()
-    if InCombatLockdown() then return Say("the stone bar opens and closes out of combat.") end
-    db.stoneBarCollapsed = not db.stoneBarCollapsed
-    SB.Layout()
-  end)
-  h:SetScript("OnDragStart", function()
+  for i, b in ipairs(SB.list) do h:SetFrameRef("b" .. i, b) end
+  h:SetAttribute("count", #SB.list)
+  h:SetAttribute("_onclick", [=[
+    local closed = not self:GetAttribute("closed")
+    self:SetAttribute("closed", closed)
+    local vertical = self:GetAttribute("vertical")
+    for i = 1, self:GetAttribute("count") do
+      local b = self:GetFrameRef("b" .. i)
+      local off = b:GetAttribute(closed and "wlf-closed" or "wlf-open")
+      b:ClearAllPoints()
+      if off then
+        if vertical then b:SetPoint("TOP", self, "BOTTOM", 0, -off) else b:SetPoint("LEFT", self, "RIGHT", off, 0) end
+        b:Show()
+      else
+        b:Hide()
+      end
+    end
+  ]=])
+  -- after the snippet: remember it, update the tab's sign and the icons (plain parts, any time)
+  h:HookScript("OnClick", Guard("stone bar", function(self)
+    db.stoneBarCollapsed = self:GetAttribute("closed") and true or false
+    self.text:SetText(db.stoneBarCollapsed and "+" or "-")
+    if InCombatLockdown() then SB.PaintAll() else SB.Layout() end
+  end))
+  h:SetScript("OnDragStart", Guard("stone bar", function()
     if db.stoneBarLocked or InCombatLockdown() then return end
     SB.frame:StartMoving()
-  end)
-  h:SetScript("OnDragStop", function()
+  end))
+  h:SetScript("OnDragStop", Guard("stone bar", function()
     SB.frame:StopMovingOrSizing()
     local point, _, rel, x, y = SB.frame:GetPoint()
     db.stoneBarPos = { point, rel, x, y }
-  end)
-  h:SetScript("OnEnter", function(self)
+  end))
+  h:SetScript("OnEnter", Guard("stone bar", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Warlock Forever stones")
     GameTooltip:AddLine(db.stoneBarCollapsed and "Click: open" or "Click: close", 1, 1, 1)
     if not db.stoneBarLocked then GameTooltip:AddLine("Drag: move (lock it in /wlf)", 1, 1, 1) end
     GameTooltip:Show()
-  end)
+  end))
   h:SetScript("OnLeave", GameTooltip_Hide)
-  GuardScripts(h, "stone bar")
 end
 
--- Which buttons show, in a row or a column (out of combat only).
+-- Which buttons show, in a row or a column (out of combat only). Each button keeps its place
+-- for both states (wlf-open, wlf-closed; none = hidden) for the tab's in-combat switch.
 function SB.Layout()
   if InCombatLockdown() or not db then return end
-  local f = SB.frame
+  local f, h = SB.frame, SB.handle
   if not (isLock and db.stoneBar) then f:Hide() return end
-  local vertical, collapsed = db.stoneBarVertical, db.stoneBarCollapsed
-  local buffs = collapsed and db.stoneBarAuto and PlayerBuffs() or nil
-  local n, any = 0, false
+  local vertical, collapsed = db.stoneBarVertical and true or false, db.stoneBarCollapsed and true or false
+  local buffs = db.stoneBarAuto and PlayerBuffs() or nil
+  local nOpen, nClosed, any = 0, 0, false
+  local step = SB.BTN + SB.GAP
   for _, b in ipairs(SB.list) do
     local held, create = SB.State(b.def)
-    local usable = held or create
+    local usable = (held or create) and true or false
     any = any or usable
-    local on = usable and (not collapsed or (db.stoneBarAuto and SB.Needed(b.def, buffs)))
-    b:ClearAllPoints()
-    if on then
-      n = n + 1
-      local off = SB.HANDLE + SB.GAP + (n - 1) * (SB.BTN + SB.GAP)
-      if vertical then b:SetPoint("TOP", f, "TOP", 0, -off) else b:SetPoint("LEFT", f, "LEFT", off, 0) end
+    local openOff, closedOff
+    if usable then
+      openOff = SB.GAP + nOpen * step
+      nOpen = nOpen + 1
+      if db.stoneBarAuto and SB.Needed(b.def, buffs) then
+        closedOff = SB.GAP + nClosed * step
+        nClosed = nClosed + 1
+      end
       SB.Attrs(b, false)
-      Safe(SB.Paint, b)
+    end
+    b:SetAttribute("wlf-open", openOff)
+    b:SetAttribute("wlf-closed", closedOff)
+    local off = collapsed and closedOff or (not collapsed and openOff) or nil
+    b:ClearAllPoints()
+    if off then
+      if vertical then b:SetPoint("TOP", h, "BOTTOM", 0, -off) else b:SetPoint("LEFT", h, "RIGHT", off, 0) end
       b:Show()
     else
       b:Hide()
     end
   end
-  local h = SB.handle
+  h:SetAttribute("vertical", vertical)
+  h:SetAttribute("closed", collapsed)
   h:ClearAllPoints()
-  local long = SB.HANDLE + n * (SB.BTN + SB.GAP)
+  -- the frame (for dragging) is as long as the open bar, so it stays on screen either way
+  local long = SB.HANDLE + nOpen * step
   if vertical then
     h:SetSize(SB.BTN, SB.HANDLE)
     h:SetPoint("TOP")
@@ -1241,21 +1275,23 @@ function SB.Layout()
     f:SetSize(long, SB.BTN)
   end
   h.text:SetText(collapsed and "+" or "-")
-  f:SetShown(any and true or false) -- nothing you can make yet (low level): no bar
+  f:SetShown(any) -- nothing you can make yet (low level): no bar
+  Safe(SB.PaintAll)
 end
 
--- The fight is starting: every left-click now uses (the last moment buttons can change).
+-- The fight is starting: every click now makes-or-uses (the last moment buttons can change).
+-- All of them, shown or not, as the tab can open the bar mid-fight.
 function SB.CombatStart()
   if not (db and db.stoneBar and SB.frame:IsShown()) then return end
   for _, b in ipairs(SB.list) do
-    if b:IsShown() then SB.Attrs(b, true) end
+    if b:GetAttribute("wlf-open") then SB.Attrs(b, true) end
   end
 end
 
 function SB.PaintAll()
-  if not SB.frame:IsShown() then return end
-  for _, b in ipairs(SB.list) do
-    if b:IsShown() then Safe(SB.Paint, b) end
+  if not (db and db.stoneBar and SB.frame:IsShown()) then return end
+  for _, btn in ipairs(SB.list) do
+    if btn:GetAttribute("wlf-open") then Safe(SB.Paint, btn) end -- hidden ones too: the tab may open them
   end
 end
 
