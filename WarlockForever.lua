@@ -1653,8 +1653,6 @@ local function BuildPanel()
     .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item "
     .. "or any other bag.")
   Box("Chat line when a shard is deleted", "announce", nil, 18)
-  Hint("Tip: put Rank 1 Drain Soul from your spellbook on your bar. Same shard for much less mana, and "
-    .. "Shard Trim works with every rank.")
   do -- the Shard Trim button: drag it to your bar, with its own option beside it
     local b = DragButton(ACTIONS[1], x + 2, y, false)
     b:SetSize(30, 30)
