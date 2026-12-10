@@ -59,6 +59,14 @@ Each bar can be turned off. A bar stays hidden until you've learned the spell or
 
 When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purple proc art shows around your character, like a mage's proc, with an optional sound. Pick the sides, a band across the top, or both; the settings show a live preview with a Noggenfogger skeleton in the middle.
 
+### Crowd control timers
+
+A small bar for each Banish, Fear, Enslave Demon and your Succubus's Seduction, with the time left. It turns red a few seconds before it ends (with an optional warning sound), so you can recast in time. Drag it into place while the settings are open. Turn on a chat line too (off by default) and your party or raid sees "Banishing Doomguard (30 s)", with the raid mark if there is one.
+
+### Give Healthstone
+
+Trading with someone? A "Give Healthstone" button sits above the trade window: one click puts your best Healthstone in the trade. Hover it to see who got one from you this session.
+
 ### Summon announce
 
 Off by default: turn it on and casting Ritual of Summoning sends one chat line saying who you're summoning, in party/raid chat (once the summon goes off) or /say (on the key press). Write your own message if you like ({target} is replaced with their name).
@@ -72,7 +80,7 @@ Off by default: turn it on and casting Ritual of Summoning sends one chat line s
 
 ### Settings
 
-One small window (`/wlf`) in three columns: Soul Shards, summoning and the stone bar; the Nightfall alert; and the tracker with its bars, with the Pet buttons below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (where you put the tracker and the stone bar, and the buttons on your bars, stay).
+One small window (`/wlf`) in three columns: Soul Shards, summoning and the stone bar; the Nightfall alert, crowd control and Healthstone trades; and the tracker with its bars, with the Pet buttons below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (where you put the tracker, the stone bar and the crowd control bars, and the buttons on your bars, stay).
 
 ### Light and quiet
 

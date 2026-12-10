@@ -10,6 +10,7 @@
 -- 3. Pet 1-4: drag-to-bar macros whose ability you choose per demon.
 -- 4. Tracker bars for missing buffs and stones, Nightfall alert, summon announce
 --    (each one optional).
+-- 5. Group tools: crowd control timers (and chat line), Give Healthstone button in trades.
 
 local ADDON = ...
 local SHARD_ID = 6265
@@ -476,6 +477,357 @@ do
       if not mine then return end
       SetTrance(event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
     end
+  end))
+end
+
+---------------------------------------------------------------------------
+-- 2f. Crowd control: a small timer bar for each Banish, Fear, Enslave Demon and your
+-- Succubus's Seduction, from your own casts (the game won't show addons other units' auras
+-- in a fight). Turns red near the end so you can recast in time. Optional party/raid line.
+---------------------------------------------------------------------------
+defaults.ccTimers = true
+defaults.ccWarn = true
+defaults.ccSound = true
+defaults.ccAnnounce = false
+local CC_SPELLS = { -- spell ID: kind, seconds (full length: a player in PvP gets less, and
+  -- Improved Succubus makes Seduction a little longer than the bar shows)
+  [710] = { "banish", 20 }, [18647] = { "banish", 30 },
+  [5782] = { "fear", 10 }, [6213] = { "fear", 15 }, [6215] = { "fear", 20 },
+  [1098] = { "enslave", 300 }, [11725] = { "enslave", 300 }, [11726] = { "enslave", 300 },
+  [6358] = { "seduce", 15 },
+}
+local CC_KIND = { -- name, verb for the chat line, seconds left when the bar turns red
+  banish = { "Banish", "Banishing", 5 }, fear = { "Fear", "Fearing", 3 },
+  enslave = { "Enslave Demon", "Enslaving", 20 }, seduce = { "Seduction", "Seducing", 3 },
+}
+local CC = { bars = {}, active = {}, MAX = 5, W = 190, H = 18 }
+CC.frame = CreateFrame("Frame", "WarlockForeverCC", UIParent)
+CC.frame:SetSize(CC.W, CC.H)
+CC.frame:SetPoint("TOP", UIParent, "CENTER", 0, -260) -- bars stack downward from the top
+CC.frame:SetClampedToScreen(true)
+CC.frame:SetMovable(true)
+CC.frame:RegisterForDrag("LeftButton")
+CC.frame:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
+CC.frame:SetScript("OnDragStop", function(self)
+  self:StopMovingOrSizing()
+  self:SetUserPlaced(false) -- our saved spot is the only one
+  -- saved by its top-left corner, so more or fewer bars never move the first one
+  local left, top = self:GetLeft(), self:GetTop()
+  if not (left and top) then return end
+  self:ClearAllPoints()
+  self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+  if db then db.ccPos = { "TOPLEFT", "BOTTOMLEFT", left, top } end
+end)
+CC.frame:Hide()
+GuardScripts(CC.frame, "crowd control")
+
+function CC.Bar(i)
+  if CC.bars[i] then return CC.bars[i] end
+  local b = CreateFrame("StatusBar", nil, CC.frame)
+  b:SetSize(CC.W - CC.H - 2, CC.H)
+  b:SetPoint("TOPLEFT", CC.frame, "TOPLEFT", CC.H + 2, -(i - 1) * (CC.H + 2))
+  b:SetStatusBarTexture("Interface/TargetingFrame/UI-StatusBar")
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0, 0, 0, 0.55)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetSize(CC.H, CC.H)
+  b.icon:SetPoint("RIGHT", b, "LEFT", -2, 0)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.text:SetPoint("LEFT", 4, 0)
+  b.text:SetPoint("RIGHT", -34, 0)
+  b.text:SetJustifyH("LEFT")
+  b.text:SetWordWrap(false)
+  b.time = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.time:SetPoint("RIGHT", -4, 0)
+  CC.bars[i] = b
+  return b
+end
+
+-- Draws the bars; drops the ones that ran out. Runs a few times a second while any are up.
+function CC.Draw()
+  local now = GetTime()
+  for i = #CC.active, 1, -1 do
+    if CC.active[i].ends <= now then table.remove(CC.active, i) end
+  end
+  local list = CC.active
+  if CC.preview and #list == 0 then -- settings window open: a sample bar to drag into place
+    list = { { kind = "banish", spell = 18647, who = "Drag to move", ends = now + 22, length = 30, sample = true } }
+  end
+  for i = 1, CC.MAX do
+    local b, e = CC.bars[i], list[i]
+    if e then
+      b = b or CC.Bar(i)
+      local left = math.max(0, e.ends - now)
+      b:SetMinMaxValues(0, e.length)
+      b:SetValue(left)
+      b.icon:SetTexture(GetSpellTexture(e.spell))
+      b.text:SetText(e.who) -- "your target" when the game hid the name
+      local secs = math.ceil(left)
+      b.time:SetText(secs >= 60 and string.format("%d:%02d", math.floor(secs / 60), secs % 60) or secs)
+      local late = left <= CC_KIND[e.kind][3]
+      if db.ccWarn and late then b:SetStatusBarColor(0.85, 0.15, 0.15) else b:SetStatusBarColor(0.55, 0.36, 0.85) end
+      if late and not e.warned then
+        e.warned = true
+        if db.ccSound and not e.sample and SOUNDKIT and SOUNDKIT.RAID_WARNING then
+          PlaySound(SOUNDKIT.RAID_WARNING, "SFX")
+        end
+      end
+      b:Show()
+    elseif b then
+      b:Hide()
+    end
+  end
+  local shown = #list > 0 and db.ccTimers and isLock
+  CC.frame:SetShown(shown and true or false)
+  CC.frame:SetHeight(math.max(1, math.min(#list, CC.MAX)) * (CC.H + 2))
+  CC.frame:EnableMouse(CC.preview and true or false) -- click-through, except while you place it
+  CC.frame:SetFrameStrata(CC.preview and "FULLSCREEN_DIALOG" or "MEDIUM") -- above the settings window while placing
+  return #CC.active > 0
+end
+do
+  local wait = 0
+  CC.frame:SetScript("OnUpdate", function(_, elapsed)
+    wait = wait - elapsed
+    if wait > 0 then return end
+    wait = 0.1
+    local ok, more = pcall(CC.Draw)
+    if not ok then -- never an error popup ten times a second: drop the bars, note it once
+      Oops("crowd control", more)
+      CC.active = {}
+      CC.frame:Hide()
+      return
+    end
+    if not more and not CC.preview then CC.frame:Hide() end -- nothing left: stops updating
+  end)
+end
+
+-- The settings window shows a sample bar (and lets you drag it) while it's open.
+function CC.Preview(on)
+  CC.preview = on and db and db.ccTimers or nil
+  Safe(CC.Draw)
+end
+
+-- Party/raid line. A name the game hides isn't sent: then the raid mark alone, or no line.
+local function CCAnnounce(e)
+  if not (db and db.ccAnnounce) or not IsInGroup() then return end
+  local mark = e.mark and ("{rt" .. e.mark .. "} ") or ""
+  local who = e.named and (e.who .. " ") or ""
+  if who == "" and mark == "" then return end
+  local channel = (LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)) and "INSTANCE_CHAT"
+    or (IsInRaid() and "RAID" or "PARTY")
+  SendChatMessage((mark .. CC_KIND[e.kind][2] .. " " .. who .. "(" .. e.length .. " s)"):sub(1, 255), channel)
+end
+
+local function CCDrop(kind)
+  for i = #CC.active, 1, -1 do if CC.active[i].kind == kind then table.remove(CC.active, i) end end
+end
+-- A cast went off: a new bar. Each of these holds one target at a time, so it replaces the
+-- old bar of its kind (a recast, or the same spell on someone else).
+local function CCStart(spell, who, named, mark, quiet)
+  local info = CC_SPELLS[spell]
+  if not info then return end
+  local kind, length = info[1], info[2]
+  local e = { kind = kind, spell = spell, who = who, named = named, mark = mark, length = length,
+    ends = GetTime() + length }
+  if db.ccTimers then
+    CCDrop(kind)
+    table.insert(CC.active, 1, e)
+    while #CC.active > CC.MAX do table.remove(CC.active) end
+    if kind == "enslave" then
+      CC.enslavedAt = GetTime()
+      C_Timer.After(2, function() -- resisted: no demon came with it
+        if not UnitExists("pet") then CCDrop("enslave") Safe(CC.Draw) end
+      end)
+    end
+    CC.Draw()
+  end
+  if not quiet then CCAnnounce(e) end
+end
+
+-- who (and whether the game let us read the name) and which raid mark, for a unit
+local function CCTarget(unit)
+  local who = UnitExists(unit) and UnitName(unit)
+  local named = not Hidden(who) and type(who) == "string" and who ~= ""
+  local mark = GetRaidTargetIndex and GetRaidTargetIndex(unit)
+  if Hidden(mark) or type(mark) ~= "number" then mark = nil end
+  return named and who or "your target", named, mark
+end
+
+do
+  local f = CreateFrame("Frame")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "pet")
+  f:RegisterEvent("PLAYER_REGEN_ENABLED")
+  f:RegisterUnitEvent("UNIT_PET", "player")
+  local last -- your last crowd control press: spell, castGUID, who, named, mark, when
+  f:SetScript("OnEvent", Guard("crowd control", function(_, event, unit, a2, a3, a4)
+    if not isLock or not db or not (db.ccTimers or db.ccAnnounce) then return end
+    if event == "UNIT_SPELLCAST_SENT" then -- unit, target name, castGUID, spellID
+      if Hidden(a4) or not CC_SPELLS[a4] then return end
+      local who, named, mark = CCTarget("target")
+      if Hidden(a2) then -- can't tell who it went on: don't borrow your target's name or mark
+        who, named, mark = "your target", false, nil
+      elseif type(a2) == "string" and a2 ~= "" and (not named or a2 ~= who) then
+        -- cast on someone other than your target (mouseover, focus): their name, no mark
+        who, named, mark = a2, true, nil
+      end
+      last = { spell = a4, guid = not Hidden(a3) and a3 or nil, who = who, named = named, mark = mark, at = GetTime() }
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then -- unit, castGUID, spellID
+      if Hidden(a3) or not CC_SPELLS[a3] then return end
+      if unit == "pet" then -- Seduction: your demon's target. Cast by autocast (not your press): no chat line
+        local auto -- true/false when the game says whether autocast is on; nil when it won't
+        if C_Spell and C_Spell.GetSpellAutocast then
+          auto = select(3, pcall(C_Spell.GetSpellAutocast, a3)) -- ok, canAutocast, isAutocast
+        elseif GetSpellAutocast then
+          local name = (C_Spell and C_Spell.GetSpellName or GetSpellInfo)(a3)
+          if name and not Hidden(name) then auto = select(3, pcall(GetSpellAutocast, name, "pet")) end
+        end
+        if Hidden(auto) then auto = nil end
+        local who, named, mark = CCTarget("pettarget")
+        CC.seducerGUID = not Hidden(UnitGUID("pet")) and UnitGUID("pet") or nil
+        return CCStart(a3, who, named, mark, auto ~= false)
+      end
+      local s = last
+      last = nil
+      local same = s and s.spell == a3 and GetTime() - s.at < 10
+        and (not s.guid or Hidden(a2) or s.guid == a2)
+      if same then CCStart(a3, s.who, s.named, s.mark) else CCStart(a3, CCTarget("target")) end
+    elseif event == "UNIT_PET" then -- your demon changed: Seduction is over; with none out, Enslave too
+      if CC.enslavedAt and GetTime() - CC.enslavedAt < 3 then return end
+      local guid = UnitGUID("pet")
+      if not UnitExists("pet") or Hidden(guid) or guid ~= CC.seducerGUID then CCDrop("seduce") end -- a new demon
+      if not UnitExists("pet") then CCDrop("enslave") end
+      CC.Draw()
+    else -- the fight is over: Fear and Seduction are done with
+      for i = #CC.active, 1, -1 do
+        local k = CC.active[i].kind
+        if k == "fear" or k == "seduce" then table.remove(CC.active, i) end
+      end
+      CC.Draw()
+    end
+  end))
+end
+
+---------------------------------------------------------------------------
+-- 2g. Healthstone trades: a "Give Healthstone" button on the trade window. One click puts
+-- your best Healthstone in the first free trade slot. Remembers who got one this session
+-- (the game doesn't let addons see other players' bags: only trades you finished count).
+---------------------------------------------------------------------------
+defaults.hsTrade = true
+local HS = { given = {}, rank = {} }
+do -- item ID -> how good it is (bigger is better): best rank first, Improved before plain
+  local n = 0
+  local ranks = STONE_BUTTONS[1].ranks
+  for r = #ranks, 1, -1 do
+    for i = 2, #ranks[r] do
+      n = n + 1
+      HS.rank[ranks[r][i]] = n
+    end
+  end
+end
+local function BestHealthstone() -- bag, slot of your best Healthstone, or nil (one pass)
+  local best, bb, bs = 0
+  for bag = 0, LAST_BAG do
+    for slot = 1, C.GetContainerNumSlots(bag) or 0 do
+      local id = C.GetContainerItemID(bag, slot)
+      local r = not Hidden(id) and id and HS.rank[id]
+      if r and r > best then best, bb, bs = r, bag, slot end
+    end
+  end
+  return bb, bs
+end
+local function TradePartner()
+  local who = UnitName("NPC") -- during a trade the game calls the other player "NPC"
+  if Hidden(who) or type(who) ~= "string" or who == "" then return nil end
+  return who
+end
+local function HSInTrade() -- true when one of your trade slots holds a Healthstone
+  for i = 1, 6 do
+    local link = GetTradePlayerItemLink(i)
+    if not Hidden(link) and type(link) == "string" and HS.rank[tonumber(link:match("item:(%d+)"))] then
+      return true
+    end
+  end
+  return false
+end
+function HS.Give()
+  if GetCursorInfo() then return Say("put down what's on your cursor first.") end
+  local bag, slot = BestHealthstone()
+  if not bag then return Say("no Healthstone in your bags.") end
+  for i = 1, 6 do
+    if not GetTradePlayerItemLink(i) then
+      C.PickupContainerItem(bag, slot)
+      if not GetCursorInfo() then return Say("couldn't pick up the Healthstone (try again in a moment).") end
+      ClickTradeButton(i)
+      if GetCursorInfo() then ClearCursor() end -- it didn't go in: never leave it on the cursor
+      return
+    end
+  end
+  Say("no free trade slot.")
+end
+function HS.Update()
+  local b = HS.button
+  if not b then return end
+  if not (TradeFrame and TradeFrame:IsShown()) then return b:Hide() end -- no trade: nothing to check
+  local show = isLock and db and db.hsTrade and not HSInTrade() and BestHealthstone() ~= nil
+  b:SetShown(show and true or false)
+  local who = TradePartner()
+  b:SetText(who and HS.given[who] and "Give another Healthstone" or "Give Healthstone")
+end
+local function HSMake()
+  if HS.button or not TradeFrame then return end
+  local b = CreateFrame("Button", "WarlockForeverTradeHS", TradeFrame, "UIPanelButtonTemplate")
+  b:SetSize(170, 22)
+  b:SetPoint("BOTTOMRIGHT", TradeFrame, "TOPRIGHT", 0, 2)
+  b:SetScript("OnClick", Guard("healthstone trade", HS.Give))
+  b:SetScript("OnEnter", Guard("healthstone trade", function(self)
+    local names = {}
+    for name in pairs(HS.given) do names[#names + 1] = name end
+    table.sort(names)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Give Healthstone")
+    GameTooltip:AddLine("Puts your best Healthstone in the trade (one per person: they can't carry two "
+      .. "of the same). Given this session: " .. (#names > 0 and table.concat(names, ", ") or "nobody yet") .. ".",
+      1, 1, 1, true)
+    GameTooltip:Show()
+  end))
+  b:SetScript("OnLeave", GameTooltip_Hide)
+  b:Hide()
+  HS.button = b
+  TradeFrame:HookScript("OnShow", function() Safe(HS.Update) end) -- the trade window can open after TRADE_SHOW
+end
+do
+  local f = CreateFrame("Frame")
+  for _, e in ipairs({ "TRADE_SHOW", "TRADE_CLOSED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE",
+    "UI_INFO_MESSAGE", "BAG_UPDATE_DELAYED" }) do f:RegisterEvent(e) end
+  local pending -- who gets your Healthstone if this trade completes (kept up to date as it changes)
+  local accepted, token = false, 0 -- someone accepted (slots may empty as it goes through); which trade
+  f:SetScript("OnEvent", Guard("healthstone trade", function(_, event, a1, a2)
+    if not isLock or not db then return end
+    if event == "TRADE_SHOW" then
+      pending, accepted, token = nil, false, token + 1
+      if db.hsTrade then HSMake() end
+    elseif event == "TRADE_PLAYER_ITEM_CHANGED" then -- you added or took out an item
+      if HSInTrade() then pending = TradePartner() or pending elseif not accepted then pending = nil end
+    elseif event == "TRADE_ACCEPT_UPDATE" then -- only ever sets it: slots may empty as the trade goes through
+      accepted = a1 == 1 or a2 == 1
+      if HSInTrade() then pending = TradePartner() or pending elseif not accepted then pending = nil end
+    elseif event == "UI_INFO_MESSAGE" then -- type, message (older clients: message only)
+      if not pending then return end -- only matters right after a trade with a stone in it
+      local msg = a2
+      if type(msg) ~= "string" then msg = a1 end
+      if not Hidden(msg) and type(msg) == "string" and msg == ERR_TRADE_COMPLETE then
+        HS.given[pending] = true
+        pending = nil
+      end
+      return
+    elseif event == "TRADE_CLOSED" then
+      local mine = token
+      C_Timer.After(1, function() if token == mine then pending = nil end end) -- "trade complete" comes just after
+    end
+    Safe(HS.Update)
   end))
 end
 
@@ -1934,6 +2286,29 @@ local function BuildPanel()
   y = y - 120
   Gap()
 
+  Section("Crowd control")
+  Hint("Banish, Fear, Enslave Demon and your Succubus's Seduction, from your own casts.")
+  local function CCRefresh() CC.Preview(o:IsShown()) end
+  Box("Timer bars", "ccTimers", "A small bar for each one with the time left. Drag it into place while this window "
+    .. "is open. The game hides other units' effects from addons in a fight, so a bar runs its full length even if "
+    .. "the effect breaks early; a recast starts it over.", nil, CCRefresh)
+  local warn = Box("Turn red before it ends", "ccWarn", "Red a few seconds before it ends (Enslave Demon: 20 "
+    .. "seconds), so you can recast in time.", 18, CCRefresh)
+  DependsOn("ccTimers", warn)
+  DependsOn("ccTimers", Box("Warning sound", "ccSound", "The raid warning sound a few seconds before a bar ends.", 18))
+  Box("Announce in party/raid", "ccAnnounce", "One chat line when it goes off, with the raid mark if there is one: "
+    .. "\"Banishing Doomguard (30 s)\". A name the game hides in a fight isn't sent (then the mark alone). Off by default.")
+  Gap()
+
+  Section("Healthstone trades")
+  Hint("When someone trades with you.")
+  Box("Give Healthstone button", "hsTrade", "A button above the trade window: one click puts your best Healthstone "
+    .. "in the trade. Its tooltip lists who got one from you this session.", nil, function()
+      if db.hsTrade then Safe(HSMake) end
+      Safe(HS.Update)
+    end)
+  Gap()
+
   local col2Y = y
 
   ---------------------------------------------------------------- Column 3: the tracker, options then its bars
@@ -2063,12 +2438,14 @@ local function BuildPanel()
     Safe(UpdateMacroIcons)
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
+    Safe(CC.Preview, o:IsShown())
+    Safe(HS.Update)
     if WatchSoulstone then Safe(WatchSoulstone) end -- "Who has it" is off again: stop following
     Say("settings restored to their defaults.")
   end)
   restore:SetScript("OnEnter", function(self)
-    Tip(self, "Restore defaults", "Puts every option back to how the addon ships. Where you placed the tracker "
-      .. "and the buttons on your bars stay.")
+    Tip(self, "Restore defaults", "Puts every option back to how the addon ships. Where you placed the tracker, "
+      .. "the stone bar and the crowd control bars, and the buttons on your bars, stay.")
   end)
   restore:SetScript("OnLeave", GameTooltip_Hide)
   y = y - 34
@@ -2095,8 +2472,10 @@ local function BuildPanel()
     Safe(o.Fit)
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
+    Safe(CC.Preview, true) -- a sample timer bar to drag into place
   end)
   o:SetScript("OnHide", function()
+    Safe(CC.Preview, false)
     remind.preview = false
     Safe(UpdateReminders)
   end)
@@ -2175,6 +2554,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
     if db.stoneBarPos then
       SB.frame:ClearAllPoints()
       SB.frame:SetPoint(db.stoneBarPos[1], UIParent, db.stoneBarPos[2], db.stoneBarPos[3], db.stoneBarPos[4])
+    end
+    if type(db.ccPos) == "table" then
+      CC.frame:ClearAllPoints()
+      CC.frame:SetPoint(db.ccPos[1], UIParent, db.ccPos[2], db.ccPos[3], db.ccPos[4])
     end
     self:UnregisterEvent("ADDON_LOADED")
     local _, class = UnitClass("player")
