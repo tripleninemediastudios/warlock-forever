@@ -725,9 +725,13 @@ local function HasAny(buffs, ...)
   end
 end
 
--- Your demon sacrificed (Voidwalker's Sacrifice, any rank): no demon out on purpose for a while.
-local SACRIFICE = { [7812] = true, [19438] = true, [19440] = true, [19441] = true, [19442] = true, [19443] = true }
-local sacrificedAt = 0
+-- Demonic Sacrifice (the talent) uses up your demon for its buff: no demon out on purpose while
+-- the buff lasts (30 min). The Voidwalker's own Sacrifice doesn't count: you can summon again.
+local DEMONIC_SACRIFICE, DEMONIC_SACRIFICE_TIME = 18788, 30 * 60
+local sacrificedAt = -DEMONIC_SACRIFICE_TIME
+-- Soul Link: true when it's on, false once it's surely gone (your demon changed or left, which
+-- always ends it), nil when unknown. Lets the bar turn red in a fight, where the buff list lies.
+local soulLinkOn
 -- Is a demon out and alive? true / false, or nil when the game won't say. In a fight the game may
 -- hide the pet's state from addons; then whether your pet action bar is up tells.
 local function Probe() -- TEMPORARY (test build only): what the game hides in a fight; removed before release
@@ -817,7 +821,7 @@ local REMINDERS = {
         local fam = UnitCreatureFamily("pet")
         return "ok", 1, (not Hidden(fam) and fam) or "Out"
       end
-      if IsMounted() or GetTime() - sacrificedAt < 30 then demonWasOut = false return end -- on purpose
+      if IsMounted() or GetTime() - sacrificedAt < DEMONIC_SACRIFICE_TIME then demonWasOut = false return end -- on purpose
       if b and HasAny(b, 18789, 18790, 18791, 18792) then demonWasOut = false return end -- Demonic Sacrifice
       if b and not InCombatLockdown() then return "bad", 1, "None out" end
       -- buffs hidden: your demon died or left during the fight; otherwise keep what it showed
@@ -827,9 +831,14 @@ local REMINDERS = {
   { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
     eval = function(b)
       if not Known(19028) or not DemonOut() then return end
-      if not b then return "?" end -- hidden in combat: keep what it showed, never guess
-      if HasAny(b, 19028) then return "ok", 1, "On" end
-      if InCombatLockdown() then return "?" end -- in a fight the list can leave it out: not proof it's gone
+      if b and HasAny(b, 19028) then soulLinkOn = true return "ok", 1, "On" end
+      if InCombatLockdown() or not b then
+        -- in a fight the list can leave it out, so only a demon change (or Soul Link cast) tells
+        if soulLinkOn == false then return "bad", 1, "Missing" end
+        if soulLinkOn then return "ok", 1, "On" end
+        return "?"
+      end
+      soulLinkOn = false
       return "bad", 1, "Missing"
     end },
   { key = "rWeapon", label = "Weapon stone",
@@ -2206,8 +2215,8 @@ local function QueueReminders()
   end)
 end
 
--- Sacrificing your demon (Voidwalker's Sacrifice, or Demonic Sacrifice) leaves you without one
--- on purpose: the Demon bar stays quiet for a while, in combat too (where the buff is hidden).
+-- Demonic Sacrifice (the talent) leaves you without a demon on purpose: the Demon bar stays
+-- quiet while its buff lasts, in combat too (where the buff list can't be trusted).
 -- Also: casting Demon Armor or Soul Link yourself marks it on, in a fight too.
 do
   local f = CreateFrame("Frame")
@@ -2226,14 +2235,13 @@ do
       for i = #db.probeCast, 21, -1 do db.probeCast[i] = nil end
     end
     if Hidden(spellID) then return end
-    if SACRIFICE[spellID] or spellID == 18788 then
+    if unit == "player" and spellID == DEMONIC_SACRIFICE then
       sacrificedAt = GetTime()
     elseif unit == "player" and ARMOR[spellID] then
       local r = Row("rArmor")
       if r then r.last = { "ok", 1, Clock(ARMOR_TIME), nil, ends = GetTime() + ARMOR_TIME, length = ARMOR_TIME } end
     elseif unit == "player" and spellID == 19028 then
-      local r = Row("rSoulLink")
-      if r then r.last = { "ok", 1, "On" } end
+      soulLinkOn = true
     else
       return
     end
@@ -2320,6 +2328,9 @@ events:SetScript("OnEvent", function(self, event, arg1)
     QueueReminders()
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
+  elseif event == "UNIT_PET" then
+    soulLinkOn = false -- a demon change always ends Soul Link
+    RefreshAll()
   else
     RefreshAll()
     if event == "PLAYER_ENTERING_WORLD" and not oldNoticeQueued then
