@@ -5,8 +5,8 @@
 -- 1. Shard Trim: when you cast Drain Soul (any rank) from an action bar and your soul
 --    bag is full, deletes the Soul Shard in the soul bag's last slot in that same press,
 --    so the new shard has room. Never touches any other bag (or the bank).
--- 2. Stone buttons (Soulstone, Healthstone, Spellstone, Firestone): use the one you have,
---    or create one when you have none.
+-- 2. Stone bar (Soulstone, Healthstone, Spellstone, Firestone): one click makes the stone
+--    when you have none and uses it when you do, in combat too.
 -- 3. Pet 1-4: drag-to-bar macros whose ability you choose per demon.
 -- 4. Tracker bars for missing buffs and stones, Nightfall alert, summon announce
 --    (each one optional).
@@ -197,8 +197,7 @@ local function ActionSpell(slot)
 end
 
 ---------------------------------------------------------------------------
--- 2. Soulstone: use it if you have one, otherwise create one.
--- Secure button, so the switch between use and create happens out of combat.
+-- 2. Stones: what each one is (the stone bar, 4b, and the tracker use these).
 ---------------------------------------------------------------------------
 local SOULSTONES = { -- best first: { item ID, Create Soulstone spell ID }
   { 16896, 20757 }, -- Major
@@ -207,93 +206,16 @@ local SOULSTONES = { -- best first: { item ID, Create Soulstone spell ID }
   { 16892, 20752 }, -- Lesser
   { 5232, 693 },    -- Minor
 }
-local stone = CreateFrame("Button", "WarlockForeverSoulstone", UIParent, "SecureActionButtonTemplate")
-stone:RegisterForClicks("AnyDown", "AnyUp") -- like the Pet buttons: a macro /click is an up-click
-
-local function UpdateSoulstone()
-  if InCombatLockdown() then return end
-  for _, s in ipairs(SOULSTONES) do
-    if GetItemCount(s[1]) > 0 then
-      stone:SetAttribute("spell", nil)
-      stone:SetAttribute("type", "item")
-      stone:SetAttribute("item", "item:" .. s[1])
-      return
-    end
-  end
-  for _, s in ipairs(SOULSTONES) do
-    if Known(s[2]) then
-      stone:SetAttribute("item", nil)
-      stone:SetAttribute("type", "spell")
-      stone:SetAttribute("spell", s[2])
-      return
-    end
-  end
-end
-
----------------------------------------------------------------------------
--- 2b. More one-button stones: Healthstone, Spellstone, Firestone.
--- Have one: use it (a Spellstone or Firestone is applied straight to your main-hand
--- weapon in the same press). Have none: create your best rank. Secure buttons,
--- switched out of combat.
----------------------------------------------------------------------------
-local STONE_BUTTONS = {
-  { key = "healthstone", name = "WLFHealthstone", old = "WarlockForeverHealthstone", label = "Healthstone",
+local STONE_BUTTONS = { -- Healthstone, Spellstone, Firestone
+  { key = "healthstone", label = "Healthstone",
     ranks = { -- best first: { create spell, item IDs (plain, Improved Healthstone 1/2) }
       { 11730, 9421, 19012, 19013 }, { 11729, 5510, 19010, 19011 }, { 5699, 5509, 19008, 19009 },
       { 6202, 5511, 19006, 19007 }, { 6201, 5512, 19004, 19005 } } },
-  { key = "spellstone", name = "WLFSpellstone", old = "WarlockForeverSpellstone", label = "Spellstone", apply = true,
+  { key = "spellstone", label = "Spellstone", apply = true,
     ranks = { { 17728, 13603 }, { 17727, 13602 }, { 2362, 5522 } } },
-  { key = "firestone", name = "WLFFirestone", old = "WarlockForeverFirestone", label = "Firestone", apply = true,
+  { key = "firestone", label = "Firestone", apply = true,
     ranks = { { 17953, 13701 }, { 17952, 13700 }, { 17951, 13699 }, { 6366, 1254 } } },
 }
-for _, s in ipairs(STONE_BUTTONS) do
-  s.button = CreateFrame("Button", s.name, UIParent, "SecureActionButtonTemplate")
-  s.button:RegisterForClicks("AnyDown", "AnyUp") -- a macro /click is an up-click
-  _G[s.old] = s.button -- the 1.0 name still works in your own macros (the short one keeps ours under 255 letters)
-end
-
--- Two jobs on one button, both set out of combat, so nothing has to change during a fight
--- (the game locks buttons and macros in combat): a left-click uses the stone, a right-click
--- makes one. The bar macro sends a right-click when you right-click it or hold Shift.
--- Use: the stone you hold, else your best rank's stone by name (a Healthstone made with the
--- Improved Healthstone talent has its own item, same name), so one made mid-fight works too.
-local function UpdateStoneButton(s)
-  local b = s.button
-  b:SetAttribute("item", nil)
-  b:SetAttribute("spell", nil)
-  b:SetAttribute("type", nil)
-  b:SetAttribute("macrotext", nil)
-  s.icon, s.have, s.itemID = nil, false, nil
-  local use, create
-  for _, r in ipairs(s.ranks) do
-    for k = 2, #r do
-      if not use and GetItemCount(r[k]) > 0 then use = r[k]; s.have = true end
-    end
-  end
-  for _, r in ipairs(s.ranks) do
-    if Known(r[1]) then create = r; break end
-  end
-  if not use and create then use = create[2] end
-  if use then
-    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(use)
-    if type(name) ~= "string" or name == "" or Hidden(name) or s.have then name = "item:" .. use end
-    if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(use) end
-    b:SetAttribute("*type1", "item")
-    b:SetAttribute("*item1", name)
-    s.itemID = use -- the bar macro's icon: always the stone
-    s.icon = GetItemIcon(use)
-  else
-    b:SetAttribute("*type1", nil)
-    b:SetAttribute("*item1", nil)
-  end
-  b:SetAttribute("*type2", create and "spell" or nil)
-  b:SetAttribute("*spell2", create and create[1] or nil)
-end
-
-local function UpdateStoneButtons()
-  if InCombatLockdown() or not db then return end
-  for _, s in ipairs(STONE_BUTTONS) do Safe(UpdateStoneButton, s) end
-end
 
 ---------------------------------------------------------------------------
 -- 2d. Ritual of Summoning: optional party/raid or /say line when you start a summon.
@@ -1308,82 +1230,11 @@ end
 
 
 ---------------------------------------------------------------------------
--- Draggable actions: the settings window makes a character macro that clicks our
--- button and puts it on your cursor, so you drop it on any action bar like a spell.
--- Soulstone and pet macros keep their icons in step with what the button will do.
+-- Draggable actions: the settings window makes a character macro and puts it on your
+-- cursor, so you drop it on any action bar like a spell. Pet 1-4 only (the stones have
+-- their own bar, 4b).
 ---------------------------------------------------------------------------
--- Spell names come from the game, so the macros work in any client language.
-local function LocalName(id, fallback)
-  local fn = C_Spell and C_Spell.GetSpellName
-  local name = fn and fn(id)
-  if type(name) ~= "string" or name == "" or Hidden(name) then return fallback end
-  return name
-end
-
--- A stone macro clicks its secure button twice: once as a key-down, once as a key-up.
--- The game's "cast on key down" setting (ActionButtonUseKeyDown, on by default) makes a
--- secure button act on only one of the two, so exactly one press goes through either way.
--- (A plain /click is a key-up only, which the button ignores when the setting is on.)
-local function ClickBody(name)
-  return "/click " .. name .. " LeftButton 1\n/click " .. name .. " LeftButton"
-end
--- The stone buttons read the right state either way: the macro's first line names what a
--- press will do. Have the stone: the item (bright when ready, dark on cooldown, its tooltip).
--- Don't: your best "Create ...stone" spell, which shows your Soul Shard count (a spell that
--- needs a reagent shows the reagent count) and is dim only when you can't make one.
--- The "()" ends the name, so "(Major)" in it isn't read as a rank. The icon stays our own.
--- Only rewritten when the state changes (bags, out of combat), so it costs next to nothing.
-local function StateLine(itemID, createIDs)
-  if itemID then return "#showtooltip item:" .. itemID .. "\n" end
-  for _, id in ipairs(createIDs) do
-    if Known(id) then
-      local name = LocalName(id, nil)
-      if name then return "#showtooltip " .. name .. "()\n" end
-    end
-  end
-  return ""
-end
-local SOULSTONE_CREATE = {}
-for i, s in ipairs(SOULSTONES) do SOULSTONE_CREATE[i] = s[2] end
--- the soulstone you have (its item ID), or nil
-local function SoulstoneHeld()
-  if stone:GetAttribute("type") ~= "item" then return nil end
-  return tonumber((stone:GetAttribute("item") or ""):match("%d+"))
-end
-
-local ACTIONS = {
-  { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
-    body = function() return StateLine(SoulstoneHeld(), SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone") end,
-    icon = function()
-      local t = stone:GetAttribute("type")
-      if t == "item" then return GetItemIcon(tonumber((stone:GetAttribute("item") or ""):match("%d+"))) end
-      if t == "spell" then return GetSpellTexture(stone:GetAttribute("spell")) end
-      return GetItemIcon(5232)
-    end },
-}
--- Healthstone, Spellstone, Firestone: same idea as Soulstone (each one optional).
-local STONE_ACTIONS = {}
-for _, s in ipairs(STONE_BUTTONS) do
-  local fallback = s.ranks[#s.ranks][2]
-  local creates = {}
-  for i, r in ipairs(s.ranks) do creates[i] = r[1] end
-  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label,
-    -- Click: use the stone (Spellstone / Firestone: then /use 16 puts it on your main-hand
-    -- weapon in the same press). Right-click or Shift: make one. The icon is always the stone.
-    -- /use 16 runs out of combat only while you have one, so a press never fires a weapon's own
-    -- on-use effect then; in a fight it's always there (a stone made mid-fight can't be seen).
-    body = function()
-      local n = s.name
-      local body = (s.itemID and ("#showtooltip item:" .. s.itemID .. "\n") or StateLine(nil, creates))
-        .. "/click [btn:2][mod:shift] " .. n .. " RightButton 1; " .. n .. " LeftButton 1\n"
-        .. "/click [btn:2][mod:shift] " .. n .. " RightButton; " .. n .. " LeftButton"
-      if s.apply then body = body .. "\n/use [" .. (s.have and "" or "combat,") .. "nobtn:2,nomod:shift] 16" end
-      return body
-    end,
-    icon = function() return s.icon or GetItemIcon(fallback) end }
-  ACTIONS[#ACTIONS + 1] = a
-  STONE_ACTIONS[#STONE_ACTIONS + 1] = a
-end
+local ACTIONS = {}
 -- Pet macros are plain /cast lines with [pet:Imp]-style conditions, so the game itself
 -- swaps the button's icon (#showtooltip) and ability the moment you change demons,
 -- in combat too. Pet commands use their own slash commands with the same condition.
@@ -1667,11 +1518,6 @@ local function BuildPanel()
     UpdateReminders()
   end
 
-  local function DragRow(list)
-    for i, a in ipairs(list) do DragButton(a, x + (i - 1) * 62, y, true) end
-    y = y - 56
-  end
-
   local COL_WIDTH = 250
   -- a short gray line under a header that says what the section is for
   local function Hint(text)
@@ -1918,9 +1764,6 @@ local function BuildPanel()
     n:SetText(note)
     y = y - 20
   end
-  Sub("Stones", "Drag onto an action bar. Soulstone: uses the one you have, or creates one. Healthstone, Spellstone, Firestone: click to use, right-click or Shift-click to make one; works in combat too.")
-  DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
-  y = y - 4
   Sub("Pet 1-4", "Drag onto an action bar, then pick what each does for each demon. It follows the demon you have out.")
   local COL_W, LEFT = 150, 70
   for c, family in ipairs(PET_FAMILIES) do
@@ -1971,7 +1814,6 @@ local function BuildPanel()
     if InCombatLockdown() then return Say("can't change that in combat.") end
     for k, v in pairs(defaults) do db[k] = v end
     db.petLayout, db.summonMsg = nil, nil
-    UpdateStoneButtons()
     Safe(SB.Layout)
     Safe(UpdateNightfall)
     Safe(UpdatePetBar)
@@ -2031,8 +1873,6 @@ end
 -- Events
 ---------------------------------------------------------------------------
 local function RefreshAll()
-  Safe(UpdateSoulstone)
-  UpdateStoneButtons()
   Safe(UpdateNightfall)
   Safe(UpdatePetBar)
   Safe(UpdateMacroIcons)
@@ -2120,8 +1960,6 @@ events:SetScript("OnEvent", function(self, event, arg1)
   elseif event == "BAG_UPDATE_DELAYED" then
     Safe(SB.PaintAll) -- the icons follow your bags at once, in combat too
     SB.Queue()
-    Safe(UpdateSoulstone)
-    UpdateStoneButtons()
     Safe(UpdateMacroIcons)
     QueueReminders()
   elseif event == "UNIT_PET" and arg1 ~= "player" then
