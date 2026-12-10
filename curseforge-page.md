@@ -61,7 +61,7 @@ When Shadow Trance procs (your next Shadow Bolt is instant), the game's own purp
 
 ### Crowd control timers
 
-A small bar for each Banish, Fear, Enslave Demon and your Succubus's Seduction, with the time left. It turns red with a warning sound a few seconds before it ends, so you can recast in time. Drag it into place while the settings are open. Turn on a chat line too (off by default) and your party or raid sees "Banishing Felguard (30 s)", with the raid mark if there is one.
+A small bar for each Banish, Fear, Enslave Demon and your Succubus's Seduction, with the time left. It turns red a few seconds before it ends (with an optional warning sound), so you can recast in time. Drag it into place while the settings are open. Turn on a chat line too (off by default) and your party or raid sees "Banishing Doomguard (30 s)", with the raid mark if there is one.
 
 ### Give Healthstone
 
@@ -80,7 +80,7 @@ Off by default: turn it on and casting Ritual of Summoning sends one chat line s
 
 ### Settings
 
-One small window (`/wlf`) in three columns: Soul Shards, summoning and the stone bar; the Nightfall alert, crowd control and Healthstone trades; and the tracker with its bars, with the Pet buttons below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (where you put the tracker and the stone bar, and the buttons on your bars, stay).
+One small window (`/wlf`) in three columns: Soul Shards, summoning and the stone bar; the Nightfall alert, crowd control and Healthstone trades; and the tracker with its bars, with the Pet buttons below. Options under a setting gray out while it's off. It shrinks to fit any screen size or UI scale, and "Restore defaults" puts every option back (where you put the tracker, the stone bar and the crowd control bars, and the buttons on your bars, stay).
 
 ### Light and quiet
 

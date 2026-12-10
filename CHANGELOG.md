@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Crowd control timers: a small bar for each Banish, Fear, Enslave Demon and your Succubus's Seduction, with the time left. It turns red with a warning sound a few seconds before it ends, so you can recast in time. Drag it into place while /wlf is open. On by default.
-- Crowd control chat line (off by default): one line in party/raid when it goes off, with the raid mark if there is one ("Banishing Felguard (30 s)").
+- Crowd control timers: a small bar for each Banish, Fear, Enslave Demon and your Succubus's Seduction, with the time left. It turns red a few seconds before it ends (with an optional warning sound), so you can recast in time. Drag it into place while /wlf is open. On by default.
+- Crowd control chat line (off by default): one line in party/raid when it goes off, with the raid mark if there is one ("Banishing Doomguard (30 s)").
 - Give Healthstone button above the trade window: one click puts your best Healthstone in the trade. Its tooltip lists who got one from you this session. On by default.
 
 ## 1.0.3
