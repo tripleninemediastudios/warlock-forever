@@ -254,6 +254,19 @@ local function StoneSpellName(id)
   return name
 end
 
+local function SetStoneUse(s, id)
+  local b = s.button
+  b:SetAttribute("type", "item")
+  b:SetAttribute("item", "item:" .. id)
+  s.have = true -- Spellstone / Firestone: the bar macro then puts it on your weapon (/use 16)
+  s.itemID = id
+  s.icon = GetItemIcon(id)
+end
+
+-- Out of combat: "use" while you hold a stone, else a plain "create" spell.
+-- s.made: a create cast just went off (see the casts frame): the button switches to "use" at
+-- once instead of waiting for the bags. If the stone still isn't there a few seconds later
+-- (bags full, or the cast didn't make one), the next update switches it back to "create".
 local function UpdateStoneButton(s)
   local b = s.button
   b:SetAttribute("item", nil)
@@ -264,37 +277,19 @@ local function UpdateStoneButton(s)
   for _, r in ipairs(s.ranks) do
     for k = 2, #r do
       if GetItemCount(r[k]) > 0 then
-        b:SetAttribute("type", "item")
-        b:SetAttribute("item", "item:" .. r[k])
-        s.have = true -- Spellstone / Firestone: the bar macro then puts it on your weapon (/use 16)
-        s.itemID = r[k]
-        s.icon = GetItemIcon(r[k])
-        return
+        s.made = nil
+        return SetStoneUse(s, r[k])
       end
     end
   end
+  local made = s.made
+  if made and GetTime() < made.untilT then return SetStoneUse(s, made.id) end
+  s.made = nil
   for _, r in ipairs(s.ranks) do
     if Known(r[1]) then
       s.icon = GetSpellTexture(r[1])
-      -- The game locks this button in combat, so it can't switch to "use" when you make a
-      -- stone mid-fight. So "create" also uses the stone once you have one: the create line
-      -- fails while you hold one (each stone is unique), then the /use lines fire. With none,
-      -- the create goes off and the /use lines find nothing. Out of combat the bag update
-      -- switches the button to plain "use" as before. "()" ends the name, so "(Major)" isn't
-      -- read as a rank.
-      local name = StoneSpellName(r[1])
-      if not name then -- no name to /cast: plain spell, as before
-        b:SetAttribute("type", "spell")
-        b:SetAttribute("spell", r[1])
-        return
-      end
-      local lines = { "/cast " .. name .. "()" }
-      for k = 2, #r do lines[#lines + 1] = "/use item:" .. r[k] end
-      -- Spellstone / Firestone: put it on your weapon. Combat only, so out of combat a press
-      -- never fires a weapon's own on-use effect.
-      if s.apply then lines[#lines + 1] = "/use [combat] 16" end
-      b:SetAttribute("type", "macro")
-      b:SetAttribute("macrotext", table.concat(lines, "\n"))
+      b:SetAttribute("type", "spell")
+      b:SetAttribute("spell", r[1])
       return
     end
   end
@@ -303,6 +298,43 @@ end
 local function UpdateStoneButtons()
   if InCombatLockdown() or not db then return end
   for _, s in ipairs(STONE_BUTTONS) do Safe(UpdateStoneButton, s) end
+end
+
+-- Combat starting (PLAYER_REGEN_DISABLED: the last moment buttons can still change).
+-- The game locks the buttons for the fight, so a "create" button can't switch to "use" when
+-- you make a stone mid-fight. So for the fight, "create" also uses the stone once you have one:
+-- the create line fails while you hold one (each stone is unique), then the /use lines fire.
+-- With none, the create goes off and the /use lines find nothing. Spellstone / Firestone: /use 16
+-- puts it on your weapon (only in this combat version, so out of combat a press never fires a
+-- weapon's own on-use effect). "()" ends the name, so "(Major)" isn't read as a rank.
+-- After the fight the normal update puts the plain buttons back.
+local function StoneButtonsForCombat()
+  if InCombatLockdown() or not db then return end
+  for _, s in ipairs(STONE_BUTTONS) do
+    Safe(function()
+      if s.have then return end -- already "use"
+      for _, r in ipairs(s.ranks) do
+        if Known(r[1]) then
+          local name = StoneSpellName(r[1])
+          if not name then return end -- no name to /cast: stays a plain spell
+          local lines = { "/cast " .. name .. "()" }
+          for k = 2, #r do lines[#lines + 1] = "/use item:" .. r[k] end
+          if s.apply then lines[#lines + 1] = "/use 16" end
+          local b = s.button
+          b:SetAttribute("spell", nil)
+          b:SetAttribute("type", "macro")
+          b:SetAttribute("macrotext", table.concat(lines, "\n"))
+          return
+        end
+      end
+    end)
+  end
+end
+
+-- your create spell IDs -> { stone button, the stone it makes }
+local STONE_CREATES = {}
+for _, s in ipairs(STONE_BUTTONS) do
+  for _, r in ipairs(s.ranks) do STONE_CREATES[r[1]] = { s = s, id = r[2] } end
 end
 
 ---------------------------------------------------------------------------
@@ -1774,7 +1806,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
       remind:Hide()
       return -- not a warlock: nothing else is listened to, nothing runs
     end
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
       "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
       self:RegisterEvent(e)
@@ -1793,6 +1825,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
     UpdateStoneButtons()
     Safe(UpdateMacroIcons)
     QueueReminders()
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    StoneButtonsForCombat() -- a fight starts: stone buttons that can make and then use a stone
   elseif event == "UNIT_PET" and arg1 ~= "player" then
     return
   else
@@ -1809,6 +1843,17 @@ casts:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4)
   if not isLock then return end
+  -- a Healthstone / Spellstone / Firestone just made: its button switches to "use" now (out of
+  -- combat), not when the bags catch up; checked again shortly, so no stone switches it back
+  local made = event == "UNIT_SPELLCAST_SUCCEEDED" and not Hidden(a3) and STONE_CREATES[a3]
+  if made then
+    if InCombatLockdown() then return end -- in a fight the combat version of the button handles it
+    made.s.made = { id = made.id, untilT = GetTime() + 3 }
+    UpdateStoneButtons()
+    Safe(UpdateMacroIcons)
+    C_Timer.After(3.1, function() Safe(function() UpdateStoneButtons(); UpdateMacroIcons() end) end)
+    return
+  end
   local summonID = event == "UNIT_SPELLCAST_SENT" and a4 or a3
   if not Hidden(summonID) and summonID == RITUAL_OF_SUMMONING then
     if event == "UNIT_SPELLCAST_SENT" then
