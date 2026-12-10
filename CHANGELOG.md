@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tracker in combat: the game hides your buffs from addons during a fight, and the tracker used to freeze until it ended. Now the Demon bar follows your demon the whole time, Demon Armor and Soul Link ask the game for just that buff (shown when it answers), countdowns keep counting, and bars refresh every second while you fight. Sacrificing your demon no longer flags "None out".
+
 ## 1.0.3
 
 - If your character still has the old stone buttons (macros) from 1.0.1 or earlier, which stopped working when the stone bar replaced them in 1.0.2, a popup at login now explains the stone bar and offers to delete them (only those: your Shard Trim and pet buttons stay). Pressing one shows a red chat line, and `/wlf clean` removes them (out of combat). Deleting them turns the stone bar on if you had turned it off.

@@ -725,6 +725,29 @@ local function HasAny(buffs, ...)
   end
 end
 
+-- In a fight the buff list is hidden, but asking for one buff by its spell ID may still be
+-- answered. { exp, dur } when you have one of them, false when you don't, nil when the game
+-- won't say.
+local function AuraByID(...)
+  local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+  if not get then return nil end
+  for i = 1, select("#", ...) do
+    local ok, a = pcall(get, (select(i, ...)))
+    if not ok or Hidden(a) then return nil end
+    if a then
+      local dur, exp = a.duration, a.expirationTime
+      if Hidden(dur) then dur = nil end
+      if Hidden(exp) then exp = nil end
+      return { dur = dur, exp = exp }
+    end
+  end
+  return false
+end
+
+-- Your demon sacrificed (Voidwalker's Sacrifice, any rank): no demon out on purpose for a while.
+local SACRIFICE = { [7812] = true, [19438] = true, [19440] = true, [19441] = true, [19442] = true, [19443] = true }
+local sacrificedAt = 0
+
 local function Clock(sec)
   sec = math.max(0, math.floor(sec))
   if sec >= 3600 then return string.format("%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60) end
@@ -757,24 +780,42 @@ local REMINDERS = {
     icon = function() return GetSpellTexture(Known(706) and 706 or 687) end,
     eval = function(b)
       if not (Known(687) or Known(706)) then return end
-      if not b then return "?" end -- buffs hidden (in combat): keep what it showed
-      local a = HasAny(b, 706, 687)
+      local a
+      if b then a = HasAny(b, 706, 687) else
+        -- buffs hidden (in combat): ask for these two by ID; if that's hidden too, "?" keeps
+        -- what it showed (and a running countdown keeps counting)
+        a = AuraByID(706, 1086, 11733, 11734, 11735, 687, 696, 706)
+        if a == nil then return "?" end
+      end
       if a then return Timed(a) end
       return "bad", 1, "Missing"
     end },
   { key = "rPet", label = "Demon", icon = function() return GetSpellTexture(688) end,
     eval = function(b)
       if not Known(688) then return end
-      if not b then return "?" end
-      if UnitExists("pet") and not UnitIsDead("pet") then return "ok", 1, UnitCreatureFamily("pet") or "Out" end
-      if IsMounted() or HasAny(b, 18789, 18790, 18791, 18792) then return end -- no pet on purpose
+      -- whether a demon is out needs no buffs: this one follows the fight too
+      if UnitExists("pet") and not UnitIsDead("pet") then
+        local fam = UnitCreatureFamily("pet")
+        return "ok", 1, (not Hidden(fam) and fam) or "Out"
+      end
+      if IsMounted() or GetTime() - sacrificedAt < 30 then return end -- no pet on purpose
+      if b and HasAny(b, 18789, 18790, 18791, 18792) then return end -- Demonic Sacrifice buff
+      if not b then
+        local sac = AuraByID(18789, 18790, 18791, 18792)
+        if sac then return end
+        if sac == nil and InFight() then return "?" end -- can't tell if it's on purpose
+      end
       return "bad", 1, "None out"
     end },
   { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
     eval = function(b)
       if not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
-      if not b then return "?" end
-      if HasAny(b, 19028) then return "ok", 1, "On" end
+      local on
+      if b then on = HasAny(b, 19028) else
+        on = AuraByID(19028)
+        if on == nil then return "?" end
+      end
+      if on then return "ok", 1, "On" end
       return "bad", 1, "Missing"
     end },
   { key = "rWeapon", label = "Weapon stone",
@@ -927,9 +968,26 @@ local function UpdateReminders()
         -- Keep showing what it last knew instead of the bar vanishing and coming back.
         if ok and status == "?" then
           local last = r.last
-          if last then status, fill, right, label = last[1], last[2], last[3], last[4] else status = nil end
+          if last then
+            status, fill, right, label = last[1], last[2], last[3], last[4]
+            if last.ends and last.length then -- a countdown keeps counting while the game hides it
+              local left = last.ends - GetTime()
+              if left > 0 then fill, right = left / last.length, Clock(left) else status = nil end
+            end
+          else
+            status = nil
+          end
         elseif ok then
           r.last = status and { status, fill, right, label } or false
+          -- remember where a countdown ends, so it can carry on while hidden
+          if r.last and fill and fill > 0 and type(right) == "string" and right:find(":") then
+            local secs, m, sec = 0, right:match("^(%d+):(%d+)$")
+            if m then secs = tonumber(m) * 60 + tonumber(sec) else
+              local h, mm, ss = right:match("^(%d+):(%d+):(%d+)$")
+              if h then secs = tonumber(h) * 3600 + tonumber(mm) * 60 + tonumber(ss) end
+            end
+            if secs > 0 then r.last.ends, r.last.length = GetTime() + secs, secs / fill end
+          end
         end
         if ok and status and (status ~= "ok" or not db.trackAttention or preview) then
           shown = shown + 1
@@ -2134,6 +2192,18 @@ local function QueueReminders()
   end)
 end
 
+-- Sacrificing your demon (Voidwalker's Sacrifice, or Demonic Sacrifice) leaves you without one
+-- on purpose: the Demon bar stays quiet for a while, in combat too (where the buff is hidden).
+do
+  local f = CreateFrame("Frame")
+  f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "pet")
+  f:SetScript("OnEvent", Guard("sacrifice", function(_, _, _, _, spellID)
+    if Hidden(spellID) or not (SACRIFICE[spellID] or spellID == 18788) then return end
+    sacrificedAt = GetTime()
+    QueueReminders()
+  end))
+end
+
 -- Macro refresh (icons and bodies of the stone and pet buttons), batched the same way.
 local macrosQueued = false
 local function QueueMacros()
@@ -2150,7 +2220,7 @@ end
 local trackTicks = 0
 C_Timer.NewTicker(1, function()
   trackTicks = trackTicks + 1
-  if timedShown or trackTicks % 5 == 0 then QueueReminders() end
+  if timedShown or InFight() or trackTicks % 5 == 0 then QueueReminders() end -- every second in a fight
   if trackTicks % 5 == 0 then SB.Queue() end -- a weapon stone or soulstone cooldown running out
 end)
 
