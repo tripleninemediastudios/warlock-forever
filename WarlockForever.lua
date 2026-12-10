@@ -5,8 +5,8 @@
 -- 1. Shard Trim: when you cast Drain Soul (any rank) from an action bar and your soul
 --    bag is full, deletes the Soul Shard in the soul bag's last slot in that same press,
 --    so the new shard has room. Never touches any other bag (or the bank).
--- 2. Stone buttons (Soulstone, Healthstone, Spellstone, Firestone): use the one you have,
---    or create one when you have none.
+-- 2. Stone bar (Soulstone, Healthstone, Spellstone, Firestone): one click makes the stone
+--    when you have none and uses it when you do, in combat too.
 -- 3. Pet 1-4: drag-to-bar macros whose ability you choose per demon.
 -- 4. Tracker bars for missing buffs and stones, Nightfall alert, summon announce
 --    (each one optional).
@@ -31,7 +31,7 @@ local function Known(id)
 end
 local defaults = { shardTrim = true, announce = false,
   nightfall = true, nightfallSound = true, shardMin = 5,
-  ssTracker = false, summonAnnounce = true }
+  ssTracker = false, summonAnnounce = false, summonChannel = "group", shardOtherBags = false }
 local db
 -- Warlocks only: on any other class the addon stays idle (no events, no deleting, no
 -- macros, no tracker) and the settings window says so. Known once the addon has loaded.
@@ -112,16 +112,21 @@ local function IsSoulBag(bag)
 end
 
 -- The only place anything is deleted. Every guard must pass, or nothing happens:
---  1. the bag is one you carry: an equipped bag (never the backpack or the bank),
---  2. the game says it is a soul bag,
+--  1. the bag is one you carry: an equipped bag, or the backpack only for a stray from the
+--     Shard Trim button with "other bags" turned on (never the bank),
+--  2. the game says it is a soul bag (a stray: the game says it is not one),
 --  3. nothing is on your cursor,
 --  4. the item in that slot is a Soul Shard,
 --  5. after picking it up, the item on the cursor is still a Soul Shard.
 -- If any check fails after the pickup, the item is put straight back.
-local function DeleteShardAt(bag, slot)
+local BACKPACK = 0
+local function DeleteShardAt(bag, slot, stray)
   if type(bag) ~= "number" or type(slot) ~= "number" then return false end
-  if bag < FIRST_BAG or bag > LAST_BAG then return false end
-  if not IsSoulBag(bag) then return false end
+  if bag < (stray and BACKPACK or FIRST_BAG) or bag > LAST_BAG then return false end
+  if bag ~= BACKPACK then
+    local soul, _, known = IsSoulBag(bag)
+    if not known or soul ~= not stray then return false end
+  end
   local id = C.GetContainerItemID(bag, slot)
   if Hidden(id) or id ~= SHARD_ID then return false end
   if GetCursorInfo() then return false end -- never delete something you are holding
@@ -141,17 +146,32 @@ end
 -- One trim per key press: the button fires on key down and up, and the action bar hook
 -- runs too, while the game may not have updated the bag yet. After a run, further runs
 -- wait until the bag has updated (or 1.5 s), so one press can never delete twice.
+-- button: pressed from the Shard Trim button (works even with auto trim off). With "other
+-- bags" on, that press deletes a stray Soul Shard (backpack or a carried bag, never the bank)
+-- instead, while the soul bag is full; with room in the soul bag, strays are good shards and
+-- stay. One per press, so a press never both trims and cleans.
 local trimBusyUntil = 0
 local function TrimLog(what, bag, slot)
   db.trimLog = db.trimLog or {}
   table.insert(db.trimLog, 1, { when = date("%Y-%m-%d %H:%M:%S"), what = what, bag = bag, slot = slot })
   while #db.trimLog > 20 do table.remove(db.trimLog) end
 end
-local function TrimShards()
-  if not (isLock and db and db.shardTrim) or GetCursorInfo() then return end
+local function FindStray(isSoul)
+  for bag = BACKPACK, LAST_BAG do
+    if not isSoul[bag] then
+      for slot = 1, C.GetContainerNumSlots(bag) do
+        local id = C.GetContainerItemID(bag, slot)
+        if not Hidden(id) and id == SHARD_ID then return bag, slot end
+      end
+    end
+  end
+end
+local function TrimShards(button)
+  if not (isLock and db) or GetCursorInfo() then return end
+  if not button and not db.shardTrim then return end
   if GetTime() < trimBusyUntil then return end
   trimBusyUntil = GetTime() + 0.3 -- the same press (down, up, action bar hook)
-  local soulBags, free = {}, 0
+  local soulBags, isSoul, free, inSoul = {}, {}, 0, 0
   for bag = FIRST_BAG, LAST_BAG do
     local slots = C.GetContainerNumSlots(bag)
     if slots > 0 then
@@ -159,41 +179,62 @@ local function TrimShards()
       if not known then return end -- a bag's type is hidden right now: do nothing at all
       if soul then
         free = free + f
+        inSoul = inSoul + slots - f -- a soul bag only holds shards
         soulBags[#soulBags + 1] = bag
+        isSoul[bag] = true
       end
     end
   end
-  if #soulBags == 0 then return end -- no soul bag: never delete anything
-  local deleted = false
-  if free == 0 then
-    for _, bag in ipairs(soulBags) do
-      local slot = C.GetContainerNumSlots(bag)
-      if DeleteShardAt(bag, slot) then
-        deleted = true
-        TrimLog("soul bag full", bag, slot)
+  if #soulBags == 0 or free > 0 then return end -- no soul bag, or room in it: nothing to do
+  local what, bag, slot
+  -- the game's shard count says some are outside the soul bag: only then look for one
+  local total = GetItemCount(SHARD_ID)
+  if button and db.shardOtherBags and (Hidden(total) or total > inSoul) then
+    local b, s = FindStray(isSoul)
+    if b and DeleteShardAt(b, s, true) then what, bag, slot = "other bag", b, s end
+  end
+  if not what then
+    for _, b in ipairs(soulBags) do
+      local s = C.GetContainerNumSlots(b)
+      if DeleteShardAt(b, s) then
+        what, bag, slot = "soul bag full", b, s
         break
       end
     end
   end
-  if deleted then
+  if what then
+    TrimLog(what, bag, slot)
     trimBusyUntil = GetTime() + 1.5 -- until the bag has updated
-    if db.announce then Say("soul bag full, deleted 1 Soul Shard from its last slot.") end
+    if db.announce then
+      Say(what == "other bag" and "deleted 1 Soul Shard from your other bags."
+        or "soul bag full, deleted 1 Soul Shard from its last slot.")
+    end
   end
 end
+
+-- The Shard Trim button (drag it to your bar from the settings, or /click it in your own
+-- macro). A plain button: deleting needs your key press, and the press comes with the click.
+local trimButton = CreateFrame("Button", "WarlockForeverShardTrim", UIParent)
+trimButton:RegisterForClicks("AnyDown", "AnyUp") -- one delete per press either way (trimBusyUntil)
+trimButton:SetScript("OnClick", function() Safe(TrimShards, true) end)
 
 -- Drain Soul from any action bar button (the spell itself or your own macro) also
 -- trims, in the same key press. The hook runs after the game's own UseAction.
 local DRAIN_SOUL = { [1120] = true, [8288] = true, [8289] = true, [11675] = true }
 -- The spell an action bar slot casts (the spell itself, or the one its macro shows).
 local function ActionSpell(slot)
-  local kind, id = GetActionInfo(slot)
-  if kind == "macro" and GetMacroSpell then return GetMacroSpell(id) end
+  local kind, id, subType = GetActionInfo(slot)
   if kind == "spell" then return id end
+  if kind ~= "macro" then return end
+  -- This client gives a macro that shows a spell as subType "spell" with the spell ID as id
+  -- (not the macro index); other macros (items) don't cast Drain Soul. Older clients: no subType.
+  if subType == "spell" then return id end
+  if subType and subType ~= "" then return end
+  if GetMacroSpell then return GetMacroSpell(id) end
 end
 
 ---------------------------------------------------------------------------
--- 2. Soulstone: use it if you have one, otherwise create one.
--- Secure button, so the switch between use and create happens out of combat.
+-- 2. Stones: what each one is (the stone bar, 4b, and the tracker use these).
 ---------------------------------------------------------------------------
 local SOULSTONES = { -- best first: { item ID, Create Soulstone spell ID }
   { 16896, 20757 }, -- Major
@@ -202,99 +243,40 @@ local SOULSTONES = { -- best first: { item ID, Create Soulstone spell ID }
   { 16892, 20752 }, -- Lesser
   { 5232, 693 },    -- Minor
 }
-local stone = CreateFrame("Button", "WarlockForeverSoulstone", UIParent, "SecureActionButtonTemplate")
-stone:RegisterForClicks("AnyDown", "AnyUp") -- like the Pet buttons: a macro /click is an up-click
-
-local function UpdateSoulstone()
-  if InCombatLockdown() then return end
-  for _, s in ipairs(SOULSTONES) do
-    if GetItemCount(s[1]) > 0 then
-      stone:SetAttribute("spell", nil)
-      stone:SetAttribute("type", "item")
-      stone:SetAttribute("item", "item:" .. s[1])
-      return
-    end
-  end
-  for _, s in ipairs(SOULSTONES) do
-    if Known(s[2]) then
-      stone:SetAttribute("item", nil)
-      stone:SetAttribute("type", "spell")
-      stone:SetAttribute("spell", s[2])
-      return
-    end
-  end
-end
-
----------------------------------------------------------------------------
--- 2b. More one-button stones: Healthstone, Spellstone, Firestone.
--- Have one: use it (a Spellstone or Firestone is applied straight to your main-hand
--- weapon in the same press). Have none: create your best rank. Secure buttons,
--- switched out of combat.
----------------------------------------------------------------------------
-local STONE_BUTTONS = {
-  { key = "healthstone", name = "WarlockForeverHealthstone", label = "Healthstone",
+local STONE_BUTTONS = { -- Healthstone, Spellstone, Firestone
+  { key = "healthstone", label = "Healthstone",
     ranks = { -- best first: { create spell, item IDs (plain, Improved Healthstone 1/2) }
       { 11730, 9421, 19012, 19013 }, { 11729, 5510, 19010, 19011 }, { 5699, 5509, 19008, 19009 },
       { 6202, 5511, 19006, 19007 }, { 6201, 5512, 19004, 19005 } } },
-  { key = "spellstone", name = "WarlockForeverSpellstone", label = "Spellstone", apply = true,
+  { key = "spellstone", label = "Spellstone", apply = true,
     ranks = { { 17728, 13603 }, { 17727, 13602 }, { 2362, 5522 } } },
-  { key = "firestone", name = "WarlockForeverFirestone", label = "Firestone", apply = true,
+  { key = "firestone", label = "Firestone", apply = true,
     ranks = { { 17953, 13701 }, { 17952, 13700 }, { 17951, 13699 }, { 6366, 1254 } } },
 }
-for _, s in ipairs(STONE_BUTTONS) do
-  s.button = CreateFrame("Button", s.name, UIParent, "SecureActionButtonTemplate")
-  s.button:RegisterForClicks("AnyDown", "AnyUp") -- a macro /click is an up-click
-end
-
-local function UpdateStoneButton(s)
-  local b = s.button
-  b:SetAttribute("item", nil)
-  b:SetAttribute("spell", nil)
-  b:SetAttribute("type", nil)
-  b:SetAttribute("macrotext", nil)
-  s.icon, s.have, s.itemID = nil, false, nil
-  for _, r in ipairs(s.ranks) do
-    for k = 2, #r do
-      if GetItemCount(r[k]) > 0 then
-        b:SetAttribute("type", "item")
-        b:SetAttribute("item", "item:" .. r[k])
-        s.have = true -- Spellstone / Firestone: the bar macro then puts it on your weapon (/use 16)
-        s.itemID = r[k]
-        s.icon = GetItemIcon(r[k])
-        return
-      end
-    end
-  end
-  for _, r in ipairs(s.ranks) do
-    if Known(r[1]) then
-      b:SetAttribute("type", "spell")
-      b:SetAttribute("spell", r[1])
-      s.icon = GetSpellTexture(r[1])
-      return
-    end
-  end
-end
-
-local function UpdateStoneButtons()
-  if InCombatLockdown() or not db then return end
-  for _, s in ipairs(STONE_BUTTONS) do Safe(UpdateStoneButton, s) end
-end
 
 ---------------------------------------------------------------------------
--- 2d. Ritual of Summoning: optional party/raid line when you start a summon.
--- Sent from your own key press (never on its own); on by default, can be turned off.
+-- 2d. Ritual of Summoning: optional party/raid or /say line when you start a summon.
+-- Sent from your own key press (never on its own); off by default, turn it on in settings.
 ---------------------------------------------------------------------------
 local RITUAL_OF_SUMMONING = 698
 -- Your own message (settings); {target} becomes the name. Empty: this default.
-local SUMMON_MSG_DEFAULT = "Summoning {target}, please click the portal."
-local function AnnounceSummon()
-  if not (isLock and db and db.summonAnnounce) or not IsInGroup() then return end
+local SUMMON_MSG_DEFAULT = "Summoning {target}..."
+-- Party/raid chat (default) waits until the summon really goes off, so a failed or cancelled
+-- cast sends nothing. /say goes out on the key press: outside instances the game lets an addon
+-- /say only during a key press.
+local function SummonSay() return db and db.summonChannel == "say" end
+-- who you're summoning: your target when you pressed it
+local function SummonTarget()
   local who = UnitExists("target") and UnitName("target")
   if not who or Hidden(who) then who = "your target" end
+  return who
+end
+local function AnnounceSummon(who, channel)
+  if not (isLock and db and db.summonAnnounce) or not IsInGroup() then return end
   local msg = db.summonMsg
   if type(msg) ~= "string" or not msg:find("%S") then msg = SUMMON_MSG_DEFAULT end
   msg = msg:gsub("{target}", function() return who end):sub(1, 255)
-  SendChatMessage(msg, IsInRaid() and "RAID" or "PARTY")
+  SendChatMessage(msg, channel)
 end
 
 -- Pressing an action bar button: Drain Soul trims a full soul bag, Ritual of Summoning
@@ -306,7 +288,7 @@ if UseAction then
       local id = ActionSpell(slot)
       if not id then return end
       if DRAIN_SOUL[id] then TrimShards() end
-      if id == RITUAL_OF_SUMMONING then AnnounceSummon() end
+      if id == RITUAL_OF_SUMMONING and SummonSay() then AnnounceSummon(SummonTarget(), "SAY") end
     end)
   end)
 end
@@ -597,7 +579,8 @@ local PET_EMPTY_POOL = { "Spell_Nature_RemoveDisease", "Ability_Creature_Poison_
   "inv_inscription_tarotundeath", "spell_deathknight_unholypresence", "achievement_boss_ladydeathwhisper",
   "spell_deathknight_strangulate", "spell_shadow_deathsembrace", "spell_shadow_devouringplague",
   "spell_shadow_demonicempathy", "spell_shadow_skull", "spell_fire_totemofwrath", "spell_fire_lavaspawn",
-  "inv_misc_firedancer_01", "spell_frost_frostarmor", "ability_warlock_demonicempowerment" }
+  "inv_misc_firedancer_01", "spell_frost_frostarmor", "ability_warlock_demonicempowerment",
+  "spell_shadow_auraofdarkness" } -- the last one: the Felhunter's Paranoia
 local petEmpty = {}
 -- Icons for picks while that demon isn't out: the one remembered from when it was, else these.
 local CHOICE_ICONS = {
@@ -973,80 +956,417 @@ local function UpdateReminders()
   remind:SetShown(shown > 0)
 end
 
+---------------------------------------------------------------------------
+-- 4b. Stone bar (optional): our own small bar of stone buttons. A click on it goes straight
+-- to the game (no macro on a bar in between). One click: make the stone when you have none,
+-- use it when you have one, in combat too (see SB.Attrs; set before a fight starts, as
+-- PLAYER_REGEN_DISABLED fires just before the game locks buttons). The icon follows what a
+-- click will do the moment your bags change, in combat too: the stone with its cooldown, or
+-- the Create spell with a "+" and your Soul Shard count. Collapsible; collapsed, a stone the
+-- tracker would flag (none in your bags, no weapon stone, soulstone ready) pops out by itself.
+-- Showing, hiding and moving buttons only happens out of combat (the game's rule).
+---------------------------------------------------------------------------
+defaults.stoneBar = true
+defaults.stoneBarGrow = "rowAuto" -- row or column; which way it opens (auto: away from the nearest edge)
+defaults.stoneBarCollapsed = false
+defaults.stoneBarAuto = true
+defaults.stoneBarLocked = false
 
----------------------------------------------------------------------------
--- Draggable actions: the settings window makes a character macro that clicks our
--- button and puts it on your cursor, so you drop it on any action bar like a spell.
--- Soulstone and pet macros keep their icons in step with what the button will do.
----------------------------------------------------------------------------
--- Spell names come from the game, so the macros work in any client language.
-local function LocalName(id, fallback)
-  local fn = C_Spell and C_Spell.GetSpellName
-  local name = fn and fn(id)
-  if type(name) ~= "string" or name == "" or Hidden(name) then return fallback end
+local SB = { BTN = 32, GAP = 3, HANDLE = 14, list = {} }
+SB.frame = CreateFrame("Frame", "WarlockForeverStoneBar", UIParent)
+SB.frame:SetSize(SB.BTN, SB.BTN)
+SB.frame:SetPoint("CENTER", 0, -180)
+SB.frame:SetMovable(true)
+SB.frame:SetClampedToScreen(true)
+SB.frame:Hide()
+
+-- the four stones: { create spell, item IDs... } best first; which tracker bar says it's needed
+-- The bar's order, from the tab out; in a fight the waiting spots use it too (SB.CombatStart).
+SB.defs = {
+  { key = "healthstone", label = "Healthstone", need = "rHealthstone", ranks = STONE_BUTTONS[1].ranks },
+  { key = "stone", label = "Soulstone", need = "rSoulstone", ranks = {} },
+  { key = "spellstone", label = "Spellstone", need = "rWeapon", apply = true, ranks = STONE_BUTTONS[2].ranks },
+  { key = "firestone", label = "Firestone", need = "rWeapon", apply = true, ranks = STONE_BUTTONS[3].ranks },
+}
+for i, s in ipairs(SOULSTONES) do SB.defs[2].ranks[i] = { s[2], s[1] } end
+
+-- the stone you hold (item ID) and your best create rank ({ spell, items... }), either may be nil
+function SB.State(d)
+  local held, create
+  for _, r in ipairs(d.ranks) do
+    for k = 2, #r do
+      if not held and GetItemCount(r[k]) > 0 then held = r[k] end
+    end
+  end
+  for _, r in ipairs(d.ranks) do
+    if Known(r[1]) then create = r break end
+  end
+  return held, create
+end
+
+-- What a left-click uses: the stone you hold, else your best rank's stone by name (a Healthstone
+-- made with the Improved Healthstone talent is its own item with the same name).
+function SB.UseName(held, create)
+  if held then return "item:" .. held end
+  if not create then return end
+  local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(create[2])
+  if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(create[2]) end
+  if type(name) ~= "string" or name == "" or Hidden(name) then return "item:" .. create[2] end
   return name
 end
 
--- A stone macro clicks its secure button twice: once as a key-down, once as a key-up.
--- The game's "cast on key down" setting (ActionButtonUseKeyDown, on by default) makes a
--- secure button act on only one of the two, so exactly one press goes through either way.
--- (A plain /click is a key-up only, which the button ignores when the setting is on.)
-local function ClickBody(name)
-  return "/click " .. name .. " LeftButton 1\n/click " .. name .. " LeftButton"
-end
--- The stone buttons read the right state either way: the macro's first line names what a
--- press will do. Have the stone: the item (bright when ready, dark on cooldown, its tooltip).
--- Don't: your best "Create ...stone" spell, which shows your Soul Shard count (a spell that
--- needs a reagent shows the reagent count) and is dim only when you can't make one.
--- The "()" ends the name, so "(Major)" in it isn't read as a rank. The icon stays our own.
--- Only rewritten when the state changes (bags, out of combat), so it costs next to nothing.
-local function StateLine(itemID, createIDs)
-  if itemID then return "#showtooltip item:" .. itemID .. "\n" end
-  for _, id in ipairs(createIDs) do
-    if Known(id) then
-      local name = LocalName(id, nil)
-      if name then return "#showtooltip " .. name .. "()\n" end
+-- The click setup (out of combat only). One click: make a stone when you have none, use it
+-- when you have one. Out of combat the button is set to exactly one of the two.
+-- combat: the fight is starting, and nothing can change until it ends, so the click tries both,
+-- make first: the stones are unique, so with one in your bags "make" fails at once (the game
+-- may show a short red "can't carry any more" line) and the same click uses it; with none,
+-- it starts making one and the next click uses it.
+function SB.Attrs(b, combat)
+  if InCombatLockdown() then return end
+  local d = b.def
+  local held, create = SB.State(d)
+  local use = SB.UseName(held, create)
+  local apply = d.apply and "\n/use 16" or "" -- a weapon stone goes onto the main-hand weapon
+  for _, k in ipairs({ "type", "spell", "item", "macrotext" }) do b:SetAttribute(k, nil) end
+  if combat and create and use then
+    local name = SpellName(create[1])
+    if type(name) == "string" and name ~= "" and not Hidden(name) then
+      b:SetAttribute("type", "macro")
+      b:SetAttribute("macrotext", "/cast " .. name .. "()\n/use " .. use .. apply)
+      return
     end
   end
-  return ""
-end
-local SOULSTONE_CREATE = {}
-for i, s in ipairs(SOULSTONES) do SOULSTONE_CREATE[i] = s[2] end
--- the soulstone you have (its item ID), or nil
-local function SoulstoneHeld()
-  if stone:GetAttribute("type") ~= "item" then return nil end
-  return tonumber((stone:GetAttribute("item") or ""):match("%d+"))
+  if held then
+    if d.apply then
+      -- only while you hold one, so a click never fires a weapon's own on-use effect out of combat
+      b:SetAttribute("type", "macro")
+      b:SetAttribute("macrotext", "/use " .. use .. apply)
+    else
+      b:SetAttribute("type", "item")
+      b:SetAttribute("item", use)
+    end
+  elseif create then
+    b:SetAttribute("type", "spell")
+    b:SetAttribute("spell", create[1])
+  end
 end
 
-local ACTIONS = {
-  { key = "stone", label = "Soulstone", macro = "WLF Soulstone",
-    body = function() return StateLine(SoulstoneHeld(), SOULSTONE_CREATE) .. ClickBody("WarlockForeverSoulstone") end,
-    icon = function()
-      local t = stone:GetAttribute("type")
-      if t == "item" then return GetItemIcon(tonumber((stone:GetAttribute("item") or ""):match("%d+"))) end
-      if t == "spell" then return GetSpellTexture(stone:GetAttribute("spell")) end
-      return GetItemIcon(5232)
-    end },
-}
--- Healthstone, Spellstone, Firestone: same idea as Soulstone (each one optional).
-local STONE_ACTIONS = {}
-for _, s in ipairs(STONE_BUTTONS) do
-  local fallback = s.ranks[#s.ranks][2]
-  local creates = {}
-  for i, r in ipairs(s.ranks) do creates[i] = r[1] end
-  local a = { key = s.key, label = s.label, macro = "WLF " .. s.label,
-    -- Spellstone / Firestone you have: use it, then /use 16 targets your equipped weapon (main
-    -- hand), so it's applied in the same press. Only added while you have one, so it never
-    -- fires a weapon's own on-use effect.
-    body = function()
-      local body = StateLine(s.itemID, creates) .. ClickBody(s.name)
-      if s.apply and s.have then return body .. "\n/use 16" end
-      return body
-    end,
-    icon = function() return s.icon or GetItemIcon(fallback) end }
-  ACTIONS[#ACTIONS + 1] = a
-  STONE_ACTIONS[#STONE_ACTIONS + 1] = a
+-- Icon, count and cooldown: plain textures, so this works in combat too.
+function SB.Paint(b)
+  local d = b.def
+  local held, create = SB.State(d)
+  local id = held or (create and create[2]) or d.ranks[#d.ranks][2]
+  b.held, b.create, b.itemID = held, create, id
+  -- have one: the stone itself, bright. None: the Create spell with a "+" and your Soul Shard
+  -- count, gray when you have no shard to make one with.
+  local shards = GetItemCount(SHARD_ID)
+  local tex = held and GetItemIcon(held) or (create and GetSpellTexture(create[1])) or GetItemIcon(id)
+  b.icon:SetTexture(tex or 134400)
+  b.icon:SetDesaturated(not held and shards == 0)
+  b.plus:SetShown(not held and create and true or false)
+  b.count:SetText((not held and create) and tostring(shards) or "")
+  SB.Cooldown(b)
 end
+
+-- Just the cooldown swipe (item cooldowns change often: this stays cheap).
+function SB.Cooldown(b)
+  local d, id = b.def, b.itemID
+  if not id then return end
+  local start, dur = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(id)
+  if Hidden(start) or Hidden(dur) then start, dur = nil, nil end
+  if d.key == "stone" and not (start and dur and dur > 1.5) and db.ssUsedAt then
+    local ago = time() - db.ssUsedAt -- our note of your last Soulstone, while you hold none
+    if ago < SOULSTONE_TIME then start, dur = GetTime() - ago, SOULSTONE_TIME end
+  end
+  if start and dur and dur > 1.5 then b.cd:SetCooldown(start, dur) else b.cd:Clear() end
+end
+
+-- Does the tracker flag this stone right now? (same check as its tracker bar, on or off)
+function SB.Needed(d, buffs)
+  for _, r in ipairs(REMINDERS) do
+    if r.key == d.need then
+      local ok, status = pcall(r.eval, buffs)
+      if ok and status == "?" then return "?" end -- the game hides it right now (combat): can't tell
+      return ok and (status == "bad" or status == "warn")
+    end
+  end
+end
+
+function SB.Make(d, i)
+  local b = CreateFrame("Button", "WarlockForeverStoneBar" .. i, SB.frame, "SecureActionButtonTemplate")
+  b:SetSize(SB.BTN, SB.BTN)
+  b:RegisterForClicks("AnyDown", "AnyUp") -- the game acts on one of the two ("cast on key down" setting)
+  b.def = d
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetPoint("TOPLEFT", -1, 1)
+  bg:SetPoint("BOTTOMRIGHT", 1, -1)
+  bg:SetColorTexture(0, 0, 0, 0.8)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetAllPoints()
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+  b.cd:SetAllPoints()
+  local over = CreateFrame("Frame", nil, b) -- text above the cooldown swipe
+  over:SetAllPoints()
+  over:SetFrameLevel(b.cd:GetFrameLevel() + 1)
+  b.plus = over:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+  b.plus:SetPoint("TOPLEFT", 2, -1)
+  b.plus:SetText("|cff66ff66+|r")
+  b.count = over:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+  b.count:SetPoint("BOTTOMRIGHT", -2, 2)
+  b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+  b:SetScript("OnEnter", Guard("stone bar", function(self)
+    if self:GetAlpha() == 0 then return end -- a reserved spot (closed bar, in combat): not there yet
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    if self.held then GameTooltip:SetItemByID(self.held)
+    elseif self.create then GameTooltip:SetSpellByID(self.create[1])
+    else GameTooltip:SetText(d.label) end
+    GameTooltip:AddLine(" ")
+    if InCombatLockdown() then
+      GameTooltip:AddLine("Click: make one if you have none, else use it", 1, 1, 1)
+    else
+      GameTooltip:AddLine(self.held and "Click: use" or "Click: make one", 1, 1, 1)
+    end
+    if d.apply then GameTooltip:AddLine("Goes onto your main-hand weapon.", 0.7, 0.7, 0.7) end
+    GameTooltip:Show()
+  end))
+  b:SetScript("OnLeave", GameTooltip_Hide)
+  return b
+end
+for i, d in ipairs(SB.defs) do SB.list[i] = SB.Make(d, i) end
+
+-- The handle: click to open or close the bar, drag to move it (unlocked, out of combat).
+-- A secure handler, so open/close works in combat too: the game lets this small snippet show,
+-- hide and place our buttons during a fight. Both layouts (open, closed) are worked out before
+-- (SB.Layout); the snippet only switches between them.
+SB.handle = CreateFrame("Button", "WarlockForeverStoneBarTab", SB.frame, "SecureHandlerClickTemplate")
+do
+  local h = SB.handle
+  local bg = h:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0.12, 0.12, 0.14, 0.9)
+  h.text = h:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  h.text:SetPoint("CENTER")
+  h:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  h:RegisterForClicks("AnyUp")
+  h:RegisterForDrag("LeftButton")
+  for i, b in ipairs(SB.list) do h:SetFrameRef("b" .. i, b) end
+  h:SetAttribute("count", #SB.list)
+  h:SetAttribute("_onclick", [=[
+    local closed = not self:GetAttribute("closed")
+    self:SetAttribute("closed", closed)
+    local grow = self:GetAttribute("grow")
+    for i = 1, self:GetAttribute("count") do
+      local b = self:GetFrameRef("b" .. i)
+      local off = b:GetAttribute(closed and "wlf-closed" or "wlf-open")
+      b:ClearAllPoints()
+      if off then
+        if grow == "left" then b:SetPoint("RIGHT", self, "LEFT", -off, 0)
+        elseif grow == "down" then b:SetPoint("TOP", self, "BOTTOM", 0, -off)
+        elseif grow == "up" then b:SetPoint("BOTTOM", self, "TOP", 0, off)
+        else b:SetPoint("LEFT", self, "RIGHT", off, 0) end
+        b:Show()
+      else
+        b:Hide()
+      end
+    end
+  ]=])
+  -- after the snippet: remember it, update the tab's sign and the icons (plain parts, any time)
+  h:HookScript("OnClick", Guard("stone bar", function(self)
+    db.stoneBarCollapsed = self:GetAttribute("closed") and true or false
+    self.text:SetText(db.stoneBarCollapsed and "+" or "-")
+    if InCombatLockdown() then SB.PaintAll() else SB.Layout() end
+  end))
+  h:SetScript("OnDragStart", Guard("stone bar", function()
+    if db.stoneBarLocked or InCombatLockdown() then return end
+    SB.moving = true
+    SB.frame:StartMoving()
+  end))
+  -- only a move that started (never in combat: the game blocks moving the bar then)
+  -- (a drag still going when a fight starts is finished by SB.Layout once the fight is over)
+  h:SetScript("OnDragStop", Guard("stone bar", function() SB.StopMove() end))
+  h:SetScript("OnEnter", Guard("stone bar", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Warlock Forever stones")
+    GameTooltip:AddLine(db.stoneBarCollapsed and "Click: open" or "Click: close", 1, 1, 1)
+    if not db.stoneBarLocked then GameTooltip:AddLine("Drag: move (lock it in /wlf)", 1, 1, 1) end
+    GameTooltip:Show()
+  end))
+  h:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+function SB.StopMove(fromLayout)
+  if not SB.moving or InCombatLockdown() then return end
+  SB.moving = false
+  SB.frame:StopMovingOrSizing()
+  local point, _, rel, x, y = SB.frame:GetPoint()
+  db.stoneBarPos = { point, rel, x, y }
+  if not fromLayout and (db.stoneBarGrow == "rowAuto" or db.stoneBarGrow == "colAuto") then
+    SB.Layout() -- auto: may turn around
+  end
+end
+
+-- Which way the bar opens from its tab: right, left, down or up. Auto: a row opens away from
+-- the nearer side of the screen, a column away from the nearer top or bottom.
+function SB.Grow()
+  local g = db.stoneBarGrow or "rowAuto"
+  if g ~= "rowAuto" and g ~= "colAuto" then return g end
+  local x, y = SB.frame:GetCenter()
+  if not x then return g == "rowAuto" and "right" or "down" end
+  if g == "rowAuto" then return x > UIParent:GetWidth() / 2 and "left" or "right" end
+  return y > UIParent:GetHeight() / 2 and "down" or "up"
+end
+function SB.Place(b, h, grow, off)
+  if grow == "left" then b:SetPoint("RIGHT", h, "LEFT", -off, 0)
+  elseif grow == "down" then b:SetPoint("TOP", h, "BOTTOM", 0, -off)
+  elseif grow == "up" then b:SetPoint("BOTTOM", h, "TOP", 0, off)
+  else b:SetPoint("LEFT", h, "RIGHT", off, 0) end
+end
+
+-- Which buttons show, in a row or a column (out of combat only). Each button keeps its place
+-- for both states (wlf-open, wlf-closed; none = hidden) for the tab's in-combat switch.
+function SB.Layout()
+  if InCombatLockdown() or not db then return end
+  if SB.moving then SB.StopMove(true) end
+  local f, h = SB.frame, SB.handle
+  if not (isLock and db.stoneBar) then f:Hide() return end
+  local grow, collapsed = SB.Grow(), db.stoneBarCollapsed and true or false
+  local vertical = grow == "down" or grow == "up"
+  local buffs = db.stoneBarAuto and PlayerBuffs() or nil
+  local nOpen, nClosed, any = 0, 0, false
+  local step = SB.BTN + SB.GAP
+  for _, b in ipairs(SB.list) do
+    local held, create = SB.State(b.def)
+    local usable = (held or create) and true or false
+    any = any or usable
+    local openOff, closedOff
+    if usable then
+      openOff = SB.GAP + nOpen * step
+      nOpen = nOpen + 1
+      if db.stoneBarAuto and SB.Needed(b.def, buffs) then
+        closedOff = SB.GAP + nClosed * step
+        nClosed = nClosed + 1
+      end
+      SB.Attrs(b, false)
+    end
+    b:SetAttribute("wlf-open", openOff)
+    b:SetAttribute("wlf-closed", closedOff)
+    local off = collapsed and closedOff or (not collapsed and openOff) or nil
+    b:ClearAllPoints()
+    b:SetAlpha(1)
+    if off then
+      SB.Place(b, h, grow, off)
+      b:Show()
+    else
+      b:Hide()
+    end
+  end
+  h:SetAttribute("grow", grow)
+  h:SetAttribute("closed", collapsed)
+  -- the frame is just the tab: it stays where you put it, and the stones grow out from it
+  if vertical then f:SetSize(SB.BTN, SB.HANDLE) else f:SetSize(SB.HANDLE, SB.BTN) end
+  h:ClearAllPoints()
+  h:SetAllPoints(f)
+  h.text:SetText(collapsed and "+" or "-")
+  f:SetShown(any) -- nothing you can make yet (low level): no bar
+  Safe(SB.PaintAll)
+end
+
+-- The fight is starting: every click now makes-or-uses (the last moment buttons can change).
+-- All of them, shown or not, as the tab can open the bar mid-fight.
+-- Closed bar: buttons can't be shown during a fight, so every stone you can make gets a spot
+-- now (the ones needed first), and the others wait there invisible until the tracker check
+-- flags them (a Healthstone used, a weapon stone run out, a soulstone ready). The game doesn't
+-- let us turn a button's clicks off in combat, so a waiting spot still takes a click.
+SB.WAIT_ORDER = { healthstone = 1, stone = 2, spellstone = 3, firestone = 4 }
+function SB.CombatStart()
+  if not (db and db.stoneBar and SB.frame:IsShown()) then return end
+  local list, h = {}, SB.handle
+  local grow = h:GetAttribute("grow")
+  for _, b in ipairs(SB.list) do
+    if b:GetAttribute("wlf-open") then
+      SB.Attrs(b, true)
+      b.wasNeeded = b:GetAttribute("wlf-closed") ~= nil -- what it shows when the game hides the answer
+      list[#list + 1] = b
+    end
+  end
+  -- Needed ones keep their places; the rest line up after them, most likely needed mid-fight
+  -- first (a button can't move during a fight, so a waiting one ahead would leave a gap):
+  -- Healthstone, Soulstone, Spellstone, Firestone.
+  table.sort(list, function(a, b)
+    local ca, cb = a:GetAttribute("wlf-closed"), b:GetAttribute("wlf-closed")
+    if (ca ~= nil) ~= (cb ~= nil) then return ca ~= nil end
+    if ca then return ca < cb end
+    return SB.WAIT_ORDER[a.def.key] < SB.WAIT_ORDER[b.def.key]
+  end)
+  -- "Pop out what you need" off: a closed bar stays closed (only the tab), in a fight too.
+  -- The setting is read once here: a change during the fight applies when it ends.
+  SB.fightAuto = db.stoneBarAuto and true or false
+  if not SB.fightAuto then SB.Fade(true) return end
+  for i, b in ipairs(list) do b:SetAttribute("wlf-closed", SB.GAP + (i - 1) * (SB.BTN + SB.GAP)) end
+  if h:GetAttribute("closed") then
+    for _, b in ipairs(list) do
+      b:ClearAllPoints()
+      SB.Place(b, h, grow, b:GetAttribute("wlf-closed"))
+      b:SetAlpha(b.wasNeeded and 1 or 0)
+      b:Show()
+    end
+  end
+  SB.Fade(true) -- the fight is starting (the lock comes right after this event)
+end
+
+-- In a fight with the bar closed: a stone shows only while the tracker check flags it.
+-- (SetAlpha is allowed in combat.) Open bar, or out of combat: everything shown is visible.
+function SB.Fade(fight)
+  local closed = (fight or InCombatLockdown()) and SB.handle:GetAttribute("closed")
+  local buffs = closed and PlayerBuffs() or nil
+  for _, b in ipairs(SB.list) do
+    if not closed then
+      b:SetAlpha(1)
+    elseif b:IsShown() then
+      local need = SB.fightAuto and SB.Needed(b.def, buffs)
+      if need ~= "?" then b:SetAlpha(need and 1 or 0) end -- can't tell: keep what it shows
+    end
+  end
+end
+
+function SB.PaintAll()
+  if not (db and db.stoneBar and SB.frame:IsShown()) then return end
+  for _, btn in ipairs(SB.list) do
+    if btn:GetAttribute("wlf-open") then Safe(SB.Paint, btn) end -- hidden ones too: the tab may open them
+  end
+  if InCombatLockdown() then Safe(SB.Fade) end
+end
+
+function SB.CooldownAll()
+  if not (db and db.stoneBar and SB.frame:IsShown()) then return end
+  for _, btn in ipairs(SB.list) do
+    if btn:GetAttribute("wlf-open") then Safe(SB.Cooldown, btn) end
+  end
+end
+
+-- Many events at once (bags, auras): one layout a moment later.
+SB.queued = false
+function SB.Queue()
+  if SB.queued or not (isLock and db and db.stoneBar) then return end
+  SB.queued = true
+  C_Timer.After(0.25, function()
+    SB.queued = false
+    if InCombatLockdown() then Safe(SB.PaintAll) else Safe(SB.Layout) end
+  end)
+end
+
+
+---------------------------------------------------------------------------
+-- Draggable actions: the settings window makes a character macro and puts it on your
+-- cursor, so you drop it on any action bar like a spell. Shard Trim and Pet 1-4 (the stones
+-- have their own bar, 4b).
+---------------------------------------------------------------------------
+local ACTIONS = {
+  { key = "trim", label = "Shard Trim", macro = "WLF Shard Trim", body = "/click WarlockForeverShardTrim",
+    icon = function() return GetItemIcon(SHARD_ID) end },
+}
 -- Pet macros are plain /cast lines with [pet:Imp]-style conditions, so the game itself
 -- swaps the button's icon (#showtooltip) and ability the moment you change demons,
 -- in combat too. Pet commands use their own slash commands with the same condition.
@@ -1330,11 +1650,6 @@ local function BuildPanel()
     UpdateReminders()
   end
 
-  local function DragRow(list)
-    for i, a in ipairs(list) do DragButton(a, x + (i - 1) * 62, y, true) end
-    y = y - 56
-  end
-
   local COL_WIDTH = 250
   -- a short gray line under a header that says what the section is for
   local function Hint(text)
@@ -1361,15 +1676,33 @@ local function BuildPanel()
   Box("Auto shard trim on Drain Soul", "shardTrim", "When you cast Drain Soul from an action bar and your soul bag "
     .. "is full, deletes the Soul Shard in its last slot so the new one has room. Never touches any other item "
     .. "or any other bag.")
-  DependsOn("shardTrim", Box("Chat line when a shard is deleted", "announce", nil, 18))
-  Hint("Tip: put Rank 1 Drain Soul from your spellbook on your bar. Same shard for much less mana, and "
-    .. "Shard Trim works with every rank.")
+  Box("Chat line when a shard is deleted", "announce", nil, 18)
+  do -- the Shard Trim button: drag it to your bar, with its own option beside it
+    local b = DragButton(ACTIONS[1], x + 2, y, false)
+    b:SetSize(30, 30)
+    local t = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    t:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, -1)
+    t:SetWidth(COL_WIDTH - 44)
+    t:SetJustifyH("LEFT")
+    t:SetText("Shard Trim button: drag onto a bar. A press with your soul bag full deletes one Soul Shard "
+      .. "(works with auto trim off too).")
+    y = y - math.max(34, math.ceil(t:GetStringHeight()) + 6)
+  end
+  Box("Button: also delete shards in other bags", "shardOtherBags", "Only for the Shard Trim button. While your soul "
+    .. "bag is full, a press deletes a Soul Shard from your backpack or another carried bag instead (never the bank), "
+    .. "one per press. With room in the soul bag they're left alone. Only Soul Shards, each one checked twice. "
+    .. "Leave it off if you keep extra shards outside the soul bag on purpose.")
   Gap()
 
   Section("Summoning a player")
-  Hint("Ritual of Summoning pressed from your bar.")
-  Box("Announce in party or raid", "summonAnnounce", "One line in party or raid chat when you press Ritual of Summoning. "
-    .. "On by default; untick to stay quiet.")
+  Hint("When you cast Ritual of Summoning (/say: from an action bar).")
+  Box("Announce summons", "summonAnnounce", "Sends one chat line saying who you're summoning. Party/raid: once the summon goes off (a failed or cancelled cast sends nothing). /say: when you press it, as the game only lets addons /say on a key press outside instances. "
+    .. "Choose below. Off by default.")
+  local chanDD, chanLabel = DropRow("Send to", 130, function()
+    return { { "group", "Party / raid" }, { "say", "Say (/s)" } }
+  end, function() return db.summonChannel end, function(v) db.summonChannel = v end)
+  DependsOn("summonAnnounce", chanDD, chanLabel)
+  if not chanDD then DependsOn("summonAnnounce", chanLabel) end
   do -- your own message; {target} becomes the name, empty uses the default (shown grayed)
     local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
     e:SetSize(COL_WIDTH - 24, 20)
@@ -1395,7 +1728,7 @@ local function BuildPanel()
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEscapePressed", function(self) self:SetText(db.summonMsg or "") self:ClearFocus() end)
     e:SetScript("OnEnter", function(self)
-      Tip(self, "Summon message", "Your own line. {target} becomes the name of who you're summoning. "
+      Tip(self, "Summon message", "Write your own line. {target} is replaced with the name of who you're summoning. "
         .. "Leave it empty to use: " .. SUMMON_MSG_DEFAULT)
     end)
     e:SetScript("OnLeave", GameTooltip_Hide)
@@ -1404,10 +1737,28 @@ local function BuildPanel()
     y = y - 22
     local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     h:SetPoint("TOPLEFT", x + 26, y)
-    h:SetText("{target} becomes their name. Empty: the default.")
+    h:SetText("{target} = their name. Leave empty for the default.")
     DependsOn("summonAnnounce", h)
     y = y - 16
   end
+  Gap()
+
+  Section("Stone bar")
+  Hint("Your stones on a small bar of their own. One click makes a stone when you have none and uses it when "
+    .. "you do, in combat too. Click the end tab to open or close it.")
+  local function BarRefresh() Safe(SB.Layout) end
+  Box("Show the stone bar", "stoneBar", "Soulstone, Healthstone, Spellstone and Firestone: only the ones you can make. "
+    .. "The icon shows what a click does: the stone, or the Create spell with a + and your Soul Shard count.", nil, BarRefresh)
+  local growDD, growLabel = DropRow("Opens", 150, function()
+    return { { "rowAuto", "Row, auto" }, { "right", "Row, to the right" }, { "left", "Row, to the left" },
+      { "colAuto", "Column, auto" }, { "down", "Column, downward" }, { "up", "Column, upward" } }
+  end, function() return db.stoneBarGrow end, function(v) db.stoneBarGrow = v BarRefresh() end)
+  DependsOn("stoneBar", growDD, growLabel)
+  if not growDD then DependsOn("stoneBar", growLabel) end
+  DependsOn("stoneBar", Box("Pop out what you need while closed", "stoneBarAuto", "While the bar is closed, a stone "
+    .. "the tracker would flag (none in your bags, no weapon stone, soulstone ready) shows by itself. Changes out "
+    .. "of combat, as the game locks buttons during a fight.", 18, BarRefresh))
+  DependsOn("stoneBar", Box("Lock in place", "stoneBarLocked", "Unlocked: drag the end tab to move the bar.", 18, BarRefresh))
   local col1Y = y
 
   ---------------------------------------------------------------- Column 2: alerts
@@ -1563,9 +1914,6 @@ local function BuildPanel()
     n:SetText(note)
     y = y - 20
   end
-  Sub("Stones", "Drag onto an action bar. Uses the stone you have, or creates one when you have none.")
-  DragRow({ ACTIONS[1], STONE_ACTIONS[1], STONE_ACTIONS[2], STONE_ACTIONS[3] })
-  y = y - 4
   Sub("Pet 1-4", "Drag onto an action bar, then pick what each does for each demon. It follows the demon you have out.")
   local COL_W, LEFT = 150, 70
   for c, family in ipairs(PET_FAMILIES) do
@@ -1616,7 +1964,7 @@ local function BuildPanel()
     if InCombatLockdown() then return Say("can't change that in combat.") end
     for k, v in pairs(defaults) do db[k] = v end
     db.petLayout, db.summonMsg = nil, nil
-    UpdateStoneButtons()
+    Safe(SB.Layout)
     Safe(UpdateNightfall)
     Safe(UpdatePetBar)
     Safe(UpdateMacroIcons)
@@ -1675,12 +2023,11 @@ end
 -- Events
 ---------------------------------------------------------------------------
 local function RefreshAll()
-  Safe(UpdateSoulstone)
-  UpdateStoneButtons()
   Safe(UpdateNightfall)
   Safe(UpdatePetBar)
   Safe(UpdateMacroIcons)
   Safe(UpdateReminders)
+  Safe(SB.Layout)
 end
 
 -- Many events can fire at once (auras especially): batch them into one check.
@@ -1711,6 +2058,7 @@ local trackTicks = 0
 C_Timer.NewTicker(1, function()
   trackTicks = trackTicks + 1
   if timedShown or trackTicks % 5 == 0 then QueueReminders() end
+  if trackTicks % 5 == 0 then SB.Queue() end -- a weapon stone or soulstone cooldown running out
 end)
 
 local events = CreateFrame("Frame")
@@ -1723,10 +2071,17 @@ events:SetScript("OnEvent", function(self, event, arg1)
     for k, v in pairs(defaults) do
       if db[k] == nil then db[k] = v end
     end
-    db.shardOtherBags = nil -- an option from test builds, removed before release
+    if db.stoneBarVertical ~= nil then -- a test-build option: "Up and down" became "Opens"
+      if db.stoneBarVertical and db.stoneBarGrow == "rowAuto" then db.stoneBarGrow = "colAuto" end
+      db.stoneBarVertical = nil
+    end
     if db.remindPos then
       remind:ClearAllPoints()
       remind:SetPoint(db.remindPos[1], UIParent, db.remindPos[2], db.remindPos[3], db.remindPos[4])
+    end
+    if db.stoneBarPos then
+      SB.frame:ClearAllPoints()
+      SB.frame:SetPoint(db.stoneBarPos[1], UIParent, db.stoneBarPos[2], db.stoneBarPos[3], db.stoneBarPos[4])
     end
     self:UnregisterEvent("ADDON_LOADED")
     local _, class = UnitClass("player")
@@ -1737,7 +2092,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
     end
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
       "SPELLS_CHANGED", "PET_BAR_UPDATE", "UNIT_PET",
-      "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+      "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_REGEN_DISABLED", "BAG_UPDATE_COOLDOWN" }) do
       self:RegisterEvent(e)
     end
     self:RegisterUnitEvent("UNIT_AURA", "player", "pet") -- only your own and your pet's buffs
@@ -1747,11 +2102,17 @@ events:SetScript("OnEvent", function(self, event, arg1)
     if arg1 == "player" then Safe(UpdateNightfall) end -- right away: a proc should show at once
     if arg1 == "player" and not UnitExists("pet") then QueueMacros() end -- a sacrifice changes the Pet icons
     QueueReminders()
+    SB.Queue()
   elseif event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     QueueReminders()
+    SB.Queue()
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    Safe(SB.CombatStart) -- the last moment the stone bar's clicks can change
+  elseif event == "BAG_UPDATE_COOLDOWN" then
+    Safe(SB.CooldownAll) -- only the swipes: the icons follow bags and buffs (SB.Queue)
   elseif event == "BAG_UPDATE_DELAYED" then
-    Safe(UpdateSoulstone)
-    UpdateStoneButtons()
+    Safe(SB.PaintAll) -- the icons follow your bags at once, in combat too
+    SB.Queue()
     Safe(UpdateMacroIcons)
     QueueReminders()
   elseif event == "UNIT_PET" and arg1 ~= "player" then
@@ -1762,13 +2123,24 @@ events:SetScript("OnEvent", function(self, event, arg1)
 end)
 GuardScripts(events, "events")
 
--- Your own casts: the Soulstone tracker learns who you put your soulstone on.
+-- Your own casts: the Soulstone tracker learns who you put your soulstone on, and the summon
+-- announce (party/raid) waits for Ritual of Summoning to go off.
 -- SENT gives the target's name, SUCCEEDED confirms the cast went off.
 local casts = CreateFrame("Frame")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 casts:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 casts:SetScript("OnEvent", Guard("casts", function(self, event, unit, a2, a3, a4)
   if not isLock then return end
+  local summonID = event == "UNIT_SPELLCAST_SENT" and a4 or a3
+  if not Hidden(summonID) and summonID == RITUAL_OF_SUMMONING then
+    if event == "UNIT_SPELLCAST_SENT" then
+      self.summonWho, self.summonAt = SummonTarget(), GetTime() -- who, as you pressed it
+    elseif self.summonWho and GetTime() - self.summonAt < 30 then
+      if not SummonSay() then AnnounceSummon(self.summonWho, IsInRaid() and "RAID" or "PARTY") end
+      self.summonWho = nil
+    end
+    return
+  end
   if event == "UNIT_SPELLCAST_SENT" then
     local target, spellID = a2, a4
     if Hidden(spellID) or not SOULSTONE_USE[spellID] then return end
@@ -1890,6 +2262,6 @@ SlashCmdList.WARLOCKFOREVER = Guard("command", function(msg)
     Say("Shard Trim " .. OnOff(db.shardTrim))
     Say("/wlf: settings window. /wlf trim | quiet | help")
     Say("Drain Soul: casting any rank from an action bar trims a full soul bag.")
-    Say("Stone and Pet buttons: drag them onto your bar from /wlf.")
+    Say("Stones: the stone bar (options in /wlf). Shard Trim and Pet buttons: drag them onto your bar from /wlf.")
   end
 end)
