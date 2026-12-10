@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Crowd control timers: a small bar for each Banish, Fear, Enslave Demon and your Succubus's Seduction, with the time left. It turns red with a warning sound a few seconds before it ends, so you can recast in time. Drag it into place while /wlf is open. On by default.
+- Crowd control chat line (off by default): one line in party/raid when it goes off, with the raid mark if there is one ("Banishing Felguard (30 s)").
+- Give Healthstone button above the trade window: one click puts your best Healthstone in the trade. Its tooltip lists who got one from you this session. On by default.
+
 ## 1.0.3
 
 - If your character still has the old stone buttons (macros) from 1.0.1 or earlier, which stopped working when the stone bar replaced them in 1.0.2, a popup at login now explains the stone bar and offers to delete them (only those: your Shard Trim and pet buttons stay). Pressing one shows a red chat line, and `/wlf clean` removes them (out of combat). Deleting them turns the stone bar on if you had turned it off.
