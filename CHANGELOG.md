@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New stone bar (on by default, turn it off in settings): your Soulstone, Healthstone, Spellstone and Firestone on a small bar of their own, in a row or a column. One click makes a stone when you have none and uses it when you do, in combat too (Spellstone and Firestone go straight onto your weapon). The icon follows what a click does as soon as your bags change: the stone with its cooldown, or the Create spell with a + and your Soul Shard count. Click the end tab to close it; while closed, a stone the tracker would flag pops out by itself.
 - Healthstone, Spellstone and Firestone buttons: click to use the stone, right-click or Shift-click to make one (Shift for key bindings). Both are set up before a fight, so a stone you make mid-fight can be used with the next click; before, the button stayed on "create" until combat ended, because the game locks addon buttons and macros in combat. The button now always shows the stone. Your bar buttons update by themselves.
 - Shard Trim: Drain Soul cast from your own macro on an action bar now trims too (the game reports those macros differently on this client, so they were missed).
 - Empty Pet buttons can now also show the Felhunter's Paranoia icon.
