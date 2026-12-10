@@ -1417,7 +1417,7 @@ local function MacroIndexes()
   for i = first, first + (perChar or 0) - 1 do
     local name, _, body = GetMacroInfo(i)
     local tag = type(body) == "string" and not Hidden(body) and body:match("#wlf (%S+)%s*$")
-    if tag then map[tag] = i elseif name then map["name:" .. name] = i end
+    if tag then map[tag] = i elseif type(name) == "string" and not Hidden(name) then map["name:" .. name] = i end
   end
   return map
 end
@@ -1470,8 +1470,8 @@ local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthsto
   spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
 local function OldStoneSay()
   Say("|cffff4040your stones now have their own bar (settings in /wlf). The old stone buttons from earlier "
-    .. "versions no longer work: Shift-drag them off your action bars, then delete the unnamed stone macros "
-    .. "in /macro.|r") -- red, so it stands out
+    .. "versions no longer work: Shift-drag them off your action bars, then delete the stone macros in /macro "
+    .. "(keep the Shard Trim and pet ones).|r") -- red, so it stands out
 end
 local oldNoticeQueued = false
 local function OldStoneNotice()
