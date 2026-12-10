@@ -698,7 +698,8 @@ local function HSInTrade() -- true when one of your trade slots holds a Healthst
   return false
 end
 function HS.Give()
-  if InCombatLockdown() or GetCursorInfo() then return end
+  if InCombatLockdown() then return end
+  if GetCursorInfo() then return Say("put down what's on your cursor first.") end
   local bag, slot = BestHealthstone()
   if not bag then return Say("no Healthstone in your bags.") end
   for i = 1, 6 do
@@ -714,7 +715,8 @@ end
 function HS.Update()
   local b = HS.button
   if not b then return end
-  local show = isLock and db and db.hsTrade and TradeFrame and TradeFrame:IsShown() and BestHealthstone() ~= nil
+  -- the button sits on the trade window, so it only ever shows while that's open
+  local show = isLock and db and db.hsTrade and BestHealthstone() ~= nil
     and not HSInTrade()
   b:SetShown(show and true or false)
   local who = TradePartner()
