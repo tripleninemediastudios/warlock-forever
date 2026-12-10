@@ -4,7 +4,7 @@
 
 - Healthstone, Spellstone and Firestone buttons: click to use the stone, right-click or Shift-click to make one (Shift for key bindings). Both are set up before a fight, so a stone you make mid-fight can be used with the next click; before, the button stayed on "create" until combat ended, because the game locks addon buttons and macros in combat. The button now always shows the stone. Your bar buttons update by themselves.
 - Empty Pet buttons can now also show the Felhunter's Paranoia icon.
-- Summon announce: now off by default (turn it on in settings, "Summoning a player"), and you can choose where the line goes: party/raid chat or /say. Party/raid chat waits until the summon goes off, so a failed or cancelled cast sends nothing; /say is sent on the key press (the game only allows addon /say on a key press outside instances). Clearer wording, and the default message asks people to help click the portal. If you already have it on, it stays on.
+- Summon announce: now off by default (turn it on in settings, "Summoning a player"), and you can choose where the line goes: party/raid chat or /say. Party/raid chat waits until the summon goes off, so a failed or cancelled cast sends nothing; /say is sent on the key press (the game only allows addon /say on a key press outside instances). Clearer wording, and a shorter default message: "Summoning <name>...". If you already have it on, it stays on.
 
 ## 1.0.1
 

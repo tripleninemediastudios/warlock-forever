@@ -296,7 +296,7 @@ end
 ---------------------------------------------------------------------------
 local RITUAL_OF_SUMMONING = 698
 -- Your own message (settings); {target} becomes the name. Empty: this default.
-local SUMMON_MSG_DEFAULT = "Summoning {target}, please help click the portal."
+local SUMMON_MSG_DEFAULT = "Summoning {target}..."
 -- Party/raid chat (default) waits until the summon really goes off, so a failed or cancelled
 -- cast sends nothing. /say goes out on the key press: outside instances the game lets an addon
 -- /say only during a key press.
