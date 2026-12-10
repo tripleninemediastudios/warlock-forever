@@ -2341,7 +2341,7 @@ end))
 ---------------------------------------------------------------------------
 local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff0000off|r" end
 
--- Newer version check (as Questie does): copies of the addon in your group and guild tell each
+-- Newer version check: copies of the addon in your group and guild tell each
 -- other their version over the hidden addon channel. If someone has a newer one: two red lines,
 -- once a session. Test builds (version not filled in by the packager) stay out of it.
 do
