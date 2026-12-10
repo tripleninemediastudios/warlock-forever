@@ -725,39 +725,10 @@ local function HasAny(buffs, ...)
   end
 end
 
--- In a fight the buff list is hidden, but asking for one buff by its spell ID may still be
--- answered. { exp, dur } when you have one of them, false when you don't, nil when the game
--- won't say. In a fight a plain "no" may just mean hidden, so it only counts once the game has
--- answered "yes" for that same buff in this fight (kept per buff, cleared as a fight starts and ends).
-local answeredInFight = {}
-do
-  local f = CreateFrame("Frame")
-  f:RegisterEvent("PLAYER_REGEN_DISABLED")
-  f:RegisterEvent("PLAYER_REGEN_ENABLED")
-  f:SetScript("OnEvent", function() answeredInFight = {} end)
-end
-local function AuraByID(...)
-  local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
-  if not get then return nil end
-  local fight, group = InFight(), (select(1, ...))
-  for i = 1, select("#", ...) do
-    local ok, a = pcall(get, (select(i, ...)))
-    if not ok or Hidden(a) then return nil end
-    if a then
-      if fight then answeredInFight[group] = true end
-      local dur, exp = a.duration, a.expirationTime
-      if Hidden(dur) then dur = nil end
-      if Hidden(exp) then exp = nil end
-      return { dur = dur, exp = exp }
-    end
-  end
-  if fight and not answeredInFight[group] then return nil end
-  return false
-end
-
 -- Your demon sacrificed (Voidwalker's Sacrifice, any rank): no demon out on purpose for a while.
 local SACRIFICE = { [7812] = true, [19438] = true, [19440] = true, [19441] = true, [19442] = true, [19443] = true }
 local sacrificedAt = 0
+local demonWasOut = false -- last seen with buffs readable: a demon out (not sacrificed)
 
 local function Clock(sec)
   sec = math.max(0, math.floor(sec))
@@ -786,52 +757,42 @@ end
 -- Each row: eval(buffs) returns status ("ok" / "warn" / "bad"), fill (0-1), right-hand text,
 -- or nothing to hide the row (e.g. a spell you don't know yet).
 local weaponMax = 30 * 60
-local REMINDERS_ARMOR -- set right after the list
 local REMINDERS = {
   { key = "rArmor", label = "Demon Armor",
     icon = function() return GetSpellTexture(Known(706) and 706 or 687) end,
     eval = function(b)
       if not (Known(687) or Known(706)) then return end
-      local a
-      if b then a = HasAny(b, 706, 687) else
-        -- buffs hidden (in combat): ask for each rank by ID; if that's hidden too (or the timer
-        -- is), "?" keeps what it showed and a running countdown keeps counting
-        a = AuraByID(706, 1086, 11733, 11734, 11735, 687, 696)
-        if a == nil then return "?" end
-        if a and not (a.exp and a.dur) then -- on, timer hidden: keep a running countdown, else "On"
-          local last = REMINDERS_ARMOR and REMINDERS_ARMOR.last
-          if last and last.ends then return "?" end
-        end
-      end
+      -- buffs hidden (in combat on this client): keep what it showed, never guess (a running
+      -- countdown keeps counting)
+      if not b then return "?" end
+      local a = HasAny(b, 706, 687)
       if a then return Timed(a) end
+      -- in a fight the game leaves some buffs out of the list: not seeing it isn't proof
+      if InFight() then return "?" end
       return "bad", 1, "Missing"
     end },
   { key = "rPet", label = "Demon", icon = function() return GetSpellTexture(688) end,
     eval = function(b)
       if not Known(688) then return end
-      -- whether a demon is out needs no buffs: this one follows the fight too
+      -- whether a demon is out needs no buffs: this bar follows the fight too
       if UnitExists("pet") and not UnitIsDead("pet") then
+        demonWasOut = true
         local fam = UnitCreatureFamily("pet")
         return "ok", 1, (not Hidden(fam) and fam) or "Out"
       end
-      if IsMounted() or GetTime() - sacrificedAt < 30 then return end -- no pet on purpose
-      if b and HasAny(b, 18789, 18790, 18791, 18792) then return end -- Demonic Sacrifice buff
-      if not b then
-        local sac = AuraByID(18789, 18790, 18791, 18792)
-        if sac then return end
-        if sac == nil then return end -- can't tell if it's on purpose: stay quiet rather than guess
-      end
-      return "bad", 1, "None out"
+      if IsMounted() or GetTime() - sacrificedAt < 30 then demonWasOut = false return end -- on purpose
+      if b and HasAny(b, 18789, 18790, 18791, 18792) then demonWasOut = false return end -- Demonic Sacrifice
+      if b and not InFight() then return "bad", 1, "None out" end
+      -- buffs hidden: your demon died or left during the fight; otherwise keep what it showed
+      if demonWasOut then return "bad", 1, "None out" end
+      return "?"
     end },
   { key = "rSoulLink", label = "Soul Link", icon = function() return GetSpellTexture(19028) end,
     eval = function(b)
       if not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
-      local on
-      if b then on = HasAny(b, 19028) else
-        on = AuraByID(19028, 25228)
-        if on == nil then return "?" end
-      end
-      if on then return "ok", 1, "On" end
+      if not b then return "?" end -- hidden in combat: keep what it showed, never guess
+      if HasAny(b, 19028) then return "ok", 1, "On" end
+      if InFight() then return "?" end -- in a fight the list can leave it out: not proof it's gone
       return "bad", 1, "Missing"
     end },
   { key = "rWeapon", label = "Weapon stone",
@@ -904,7 +865,6 @@ local REMINDERS = {
     end },
 }
 for _, r in ipairs(REMINDERS) do defaults[r.key] = not r.off end -- off = not on by default
-REMINDERS_ARMOR = REMINDERS[1] -- the Demon Armor row reads its own memory (see above)
 defaults.reminders = true
 defaults.remindLocked = false -- unlocked at first so you can drag it where you want
 defaults.trackAttention = true -- on: bars only pop up when something is missing or ready
