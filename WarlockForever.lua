@@ -503,13 +503,14 @@ local CC_KIND = { -- name, verb for the chat line, seconds left when the bar tur
 local CC = { bars = {}, active = {}, MAX = 5, W = 190, H = 18 }
 CC.frame = CreateFrame("Frame", "WarlockForeverCC", UIParent)
 CC.frame:SetSize(CC.W, CC.H)
-CC.frame:SetPoint("TOP", UIParent, "CENTER", 0, -140) -- bars stack downward from the top
+CC.frame:SetPoint("TOP", UIParent, "CENTER", 0, -260) -- bars stack downward from the top
 CC.frame:SetClampedToScreen(true)
 CC.frame:SetMovable(true)
 CC.frame:RegisterForDrag("LeftButton")
 CC.frame:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
 CC.frame:SetScript("OnDragStop", function(self)
   self:StopMovingOrSizing()
+  self:SetUserPlaced(false) -- our saved spot is the only one
   -- saved by its top-left corner, so more or fewer bars never move the first one
   local left, top = self:GetLeft(), self:GetTop()
   if not (left and top) then return end
@@ -518,6 +519,7 @@ CC.frame:SetScript("OnDragStop", function(self)
   if db then db.ccPos = { "TOPLEFT", "BOTTOMLEFT", left, top } end
 end)
 CC.frame:Hide()
+GuardScripts(CC.frame, "crowd control")
 
 function CC.Bar(i)
   if CC.bars[i] then return CC.bars[i] end
@@ -581,6 +583,7 @@ function CC.Draw()
   CC.frame:SetShown(shown and true or false)
   CC.frame:SetHeight(math.max(1, math.min(#list, CC.MAX)) * (CC.H + 2))
   CC.frame:EnableMouse(CC.preview and true or false) -- click-through, except while you place it
+  CC.frame:SetFrameStrata(CC.preview and "FULLSCREEN_DIALOG" or "MEDIUM") -- above the settings window while placing
   return #CC.active > 0
 end
 do
@@ -589,7 +592,14 @@ do
     wait = wait - elapsed
     if wait > 0 then return end
     wait = 0.1
-    if not CC.Draw() and not CC.preview then CC.frame:Hide() end -- nothing left: stops updating
+    local ok, more = pcall(CC.Draw)
+    if not ok then -- never an error popup ten times a second: drop the bars, note it once
+      Oops("crowd control", more)
+      CC.active = {}
+      CC.frame:Hide()
+      return
+    end
+    if not more and not CC.preview then CC.frame:Hide() end -- nothing left: stops updating
   end)
 end
 
@@ -605,29 +615,35 @@ local function CCAnnounce(e)
   local mark = e.mark and ("{rt" .. e.mark .. "} ") or ""
   local who = e.named and (e.who .. " ") or ""
   if who == "" and mark == "" then return end
-  local channel = IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and "INSTANCE_CHAT" or (IsInRaid() and "RAID" or "PARTY")
+  local channel = (LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)) and "INSTANCE_CHAT"
+    or (IsInRaid() and "RAID" or "PARTY")
   SendChatMessage((mark .. CC_KIND[e.kind][2] .. " " .. who .. "(" .. e.length .. " s)"):sub(1, 255), channel)
 end
 
--- A cast went off: a new bar (a recast on the same named target, or another Enslave or
--- Seduction, replaces the old one).
-local function CCStart(spell, who, named, mark)
+local function CCDrop(kind)
+  for i = #CC.active, 1, -1 do if CC.active[i].kind == kind then table.remove(CC.active, i) end end
+end
+-- A cast went off: a new bar. Each of these holds one target at a time, so it replaces the
+-- old bar of its kind (a recast, or the same spell on someone else).
+local function CCStart(spell, who, named, mark, quiet)
   local info = CC_SPELLS[spell]
   if not info then return end
   local kind, length = info[1], info[2]
-  for i = #CC.active, 1, -1 do
-    local e = CC.active[i]
-    if e.kind == kind and (kind == "enslave" or kind == "seduce" or (named and e.named and e.who == who)) then
-      table.remove(CC.active, i)
-    end
-  end
   local e = { kind = kind, spell = spell, who = who, named = named, mark = mark, length = length,
     ends = GetTime() + length }
-  table.insert(CC.active, 1, e)
-  while #CC.active > CC.MAX do table.remove(CC.active) end
-  if kind == "enslave" then CC.enslavedAt = GetTime() end
-  if db.ccTimers then CC.Draw() end
-  CCAnnounce(e)
+  if db.ccTimers then
+    CCDrop(kind)
+    table.insert(CC.active, 1, e)
+    while #CC.active > CC.MAX do table.remove(CC.active) end
+    if kind == "enslave" then
+      CC.enslavedAt = GetTime()
+      C_Timer.After(2, function() -- resisted: no demon came with it
+        if not UnitExists("pet") then CCDrop("enslave") Safe(CC.Draw) end
+      end)
+    end
+    CC.Draw()
+  end
+  if not quiet then CCAnnounce(e) end
 end
 
 -- who (and whether the game let us read the name) and which raid mark, for a unit
@@ -651,25 +667,29 @@ do
     if event == "UNIT_SPELLCAST_SENT" then -- unit, target name, castGUID, spellID
       if Hidden(a4) or not CC_SPELLS[a4] then return end
       local who, named, mark = CCTarget("target")
-      if not Hidden(a2) and type(a2) == "string" and a2 ~= "" and (not named or a2 ~= who) then
+      if Hidden(a2) then -- can't tell who it went on: don't borrow your target's name or mark
+        who, named, mark = "your target", false, nil
+      elseif type(a2) == "string" and a2 ~= "" and (not named or a2 ~= who) then
         -- cast on someone other than your target (mouseover, focus): their name, no mark
         who, named, mark = a2, true, nil
       end
       last = { spell = a4, guid = not Hidden(a3) and a3 or nil, who = who, named = named, mark = mark, at = GetTime() }
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then -- unit, castGUID, spellID
       if Hidden(a3) or not CC_SPELLS[a3] then return end
-      if unit == "pet" then return CCStart(a3, CCTarget("pettarget")) end -- Seduction: your demon's target
+      if unit == "pet" then -- Seduction: your demon's target. Cast by autocast (not your press): no chat line
+        local auto = GetSpellAutocast and select(3, pcall(GetSpellAutocast, a3, "pet")) -- ok, can, on
+        local who, named, mark = CCTarget("pettarget")
+        return CCStart(a3, who, named, mark, auto ~= false)
+      end
       local s = last
       last = nil
       local same = s and s.spell == a3 and GetTime() - s.at < 10
         and (not s.guid or Hidden(a2) or s.guid == a2)
       if same then CCStart(a3, s.who, s.named, s.mark) else CCStart(a3, CCTarget("target")) end
-    elseif event == "UNIT_PET" then -- your demon left you: Enslave (and Seduction) are over
-      if UnitExists("pet") or (CC.enslavedAt and GetTime() - CC.enslavedAt < 3) then return end
-      for i = #CC.active, 1, -1 do
-        local k = CC.active[i].kind
-        if k == "enslave" or k == "seduce" then table.remove(CC.active, i) end
-      end
+    elseif event == "UNIT_PET" then -- your demon changed: Seduction is over; with none out, Enslave too
+      if CC.enslavedAt and GetTime() - CC.enslavedAt < 3 then return end
+      CCDrop("seduce")
+      if not UnitExists("pet") then CCDrop("enslave") end
       CC.Draw()
     else -- the fight is over: Fear and Seduction are done with
       for i = #CC.active, 1, -1 do
@@ -730,6 +750,7 @@ function HS.Give()
   for i = 1, 6 do
     if not GetTradePlayerItemLink(i) then
       C.PickupContainerItem(bag, slot)
+      if not GetCursorInfo() then return Say("couldn't pick up the Healthstone (try again in a moment).") end
       ClickTradeButton(i)
       if GetCursorInfo() then ClearCursor() end -- it didn't go in: never leave it on the cursor
       return
@@ -773,14 +794,16 @@ do
   for _, e in ipairs({ "TRADE_SHOW", "TRADE_CLOSED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE",
     "UI_INFO_MESSAGE", "BAG_UPDATE_DELAYED" }) do f:RegisterEvent(e) end
   local pending -- who gets your Healthstone if this trade completes (kept up to date as it changes)
+  local accepted, token = false, 0 -- someone accepted (slots may empty as it goes through); which trade
   f:SetScript("OnEvent", Guard("healthstone trade", function(_, event, a1, a2)
     if not isLock or not db then return end
     if event == "TRADE_SHOW" then
-      pending = nil
+      pending, accepted, token = nil, false, token + 1
       if db.hsTrade then HSMake() end
     elseif event == "TRADE_PLAYER_ITEM_CHANGED" then -- you added or took out an item
-      pending = HSInTrade() and TradePartner() or nil
+      if HSInTrade() then pending = TradePartner() or pending elseif not accepted then pending = nil end
     elseif event == "TRADE_ACCEPT_UPDATE" then -- only ever sets it: slots may empty as the trade goes through
+      accepted = a1 == 1 or a2 == 1
       if HSInTrade() then pending = TradePartner() or pending end
     elseif event == "UI_INFO_MESSAGE" then -- type, message (older clients: message only)
       if not pending then return end -- only matters right after a trade with a stone in it
@@ -792,7 +815,8 @@ do
       end
       return
     elseif event == "TRADE_CLOSED" then
-      C_Timer.After(1, function() pending = nil end) -- the "trade complete" line comes just after
+      local mine = token
+      C_Timer.After(1, function() if token == mine then pending = nil end end) -- "trade complete" comes just after
     end
     Safe(HS.Update)
   end))
@@ -2270,7 +2294,10 @@ local function BuildPanel()
   Section("Healthstone trades")
   Hint("When someone trades with you.")
   Box("Give Healthstone button", "hsTrade", "A button above the trade window: one click puts your best Healthstone "
-    .. "in the trade. Its tooltip lists who got one from you this session.", nil, function() Safe(HS.Update) end)
+    .. "in the trade. Its tooltip lists who got one from you this session.", nil, function()
+      if db.hsTrade then Safe(HSMake) end
+      Safe(HS.Update)
+    end)
   Gap()
 
   local col2Y = y
@@ -2403,6 +2430,7 @@ local function BuildPanel()
     for _, f in ipairs(refreshers) do Safe(f) end
     Safe(RemindRefresh)
     Safe(CC.Preview, o:IsShown())
+    Safe(HS.Update)
     if WatchSoulstone then Safe(WatchSoulstone) end -- "Who has it" is off again: stop following
     Say("settings restored to their defaults.")
   end)
