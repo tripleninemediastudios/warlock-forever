@@ -727,20 +727,26 @@ end
 
 -- In a fight the buff list is hidden, but asking for one buff by its spell ID may still be
 -- answered. { exp, dur } when you have one of them, false when you don't, nil when the game
--- won't say.
+-- won't say. In a fight a plain "no" may just mean hidden, so it only counts once the game has
+-- answered "yes" to one of these in this same fight.
+local answeredInFight = false
 local function AuraByID(...)
   local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
   if not get then return nil end
+  local fight = InFight()
+  if not fight then answeredInFight = false end
   for i = 1, select("#", ...) do
     local ok, a = pcall(get, (select(i, ...)))
     if not ok or Hidden(a) then return nil end
     if a then
+      if fight then answeredInFight = true end
       local dur, exp = a.duration, a.expirationTime
       if Hidden(dur) then dur = nil end
       if Hidden(exp) then exp = nil end
       return { dur = dur, exp = exp }
     end
   end
+  if fight and not answeredInFight then return nil end
   return false
 end
 
@@ -782,10 +788,10 @@ local REMINDERS = {
       if not (Known(687) or Known(706)) then return end
       local a
       if b then a = HasAny(b, 706, 687) else
-        -- buffs hidden (in combat): ask for these two by ID; if that's hidden too, "?" keeps
-        -- what it showed (and a running countdown keeps counting)
-        a = AuraByID(706, 1086, 11733, 11734, 11735, 687, 696, 706)
-        if a == nil then return "?" end
+        -- buffs hidden (in combat): ask for each rank by ID; if that's hidden too (or the timer
+        -- is), "?" keeps what it showed and a running countdown keeps counting
+        a = AuraByID(706, 1086, 11733, 11734, 11735, 687, 696)
+        if a == nil or (a and not (a.exp and a.dur)) then return "?" end
       end
       if a then return Timed(a) end
       return "bad", 1, "Missing"
@@ -803,7 +809,7 @@ local REMINDERS = {
       if not b then
         local sac = AuraByID(18789, 18790, 18791, 18792)
         if sac then return end
-        if sac == nil and InFight() then return "?" end -- can't tell if it's on purpose
+        if sac == nil then return end -- can't tell if it's on purpose: stay quiet rather than guess
       end
       return "bad", 1, "None out"
     end },
@@ -812,7 +818,7 @@ local REMINDERS = {
       if not Known(19028) or not UnitExists("pet") or UnitIsDead("pet") then return end
       local on
       if b then on = HasAny(b, 19028) else
-        on = AuraByID(19028)
+        on = AuraByID(19028, 25228)
         if on == nil then return "?" end
       end
       if on then return "ok", 1, "On" end
