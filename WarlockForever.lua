@@ -1469,20 +1469,22 @@ end
 local OLD_STONE_MACROS = { stone = "WLF Soulstone", healthstone = "WLF Healthstone",
   spellstone = "WLF Spellstone", firestone = "WLF Firestone" }
 local function OldStoneNotice()
-  if not (isLock and db) then return end
+  if not db or select(2, UnitClass("player")) ~= "WARLOCK" then return end
   local name, realm = UnitName("player"), GetRealmName()
   if type(name) ~= "string" or Hidden(name) or type(realm) ~= "string" or Hidden(realm) then return end
   local key = name .. "-" .. realm
   db.oldStoneNotice = db.oldStoneNotice or {}
   if db.oldStoneNotice[key] then return end
-  local numAccount, numChar = GetNumMacros()
-  if (numAccount or 0) + (numChar or 0) == 0 then return end -- maybe not loaded yet: look next login
+  -- the old stone macros were character macros: none at all (or not loaded yet), look again
+  -- on the next login or /reload
+  local _, numChar = GetNumMacros()
+  if (numChar or 0) == 0 then return end
   db.oldStoneNotice[key] = true -- looked: never again on this character
   local map = MacroIndexes()
   for tag, oldName in pairs(OLD_STONE_MACROS) do
     if map[tag] or map["name:" .. oldName] then
-      Say("stones now have their own stone bar on screen (options in /wlf). The old Warlock Forever "
-        .. "stone buttons on your action bars no longer do anything: drag them off.")
+      Say("your stones now have their own bar (options in /wlf). The old stone buttons on your action "
+        .. "bars don't work anymore: drag them off and delete them in /macro.")
       return
     end
   end

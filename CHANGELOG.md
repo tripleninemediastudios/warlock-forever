@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Updating from 1.0.1: if your character still has the old Warlock Forever stone buttons (they no longer do anything since the stone bar replaced them), one chat line says so, once per character, a few seconds after you log in.
+- If you updated from 1.0.1 and still have the old stone buttons on your action bars (they stopped working when the stone bar replaced them), a one-time chat line now tells you to remove them.
 
 ## 1.0.2
 
