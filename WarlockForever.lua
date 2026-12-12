@@ -544,12 +544,22 @@ end
 -- Finds an ability or command on the pet's own action bar (slots 1-10).
 local function FindPetSlot(choice)
   for slot = 1, NUM_PET_ACTION_SLOTS or 10 do
-    local name, texture, isToken = GetPetActionInfo(slot)
+    local name, texture, isToken, _, _, _, spellID = GetPetActionInfo(slot)
     if name == choice then
       if isToken then texture = _G[texture] or texture end
-      return slot, texture
+      return slot, texture, (not isToken) and spellID or nil
     end
   end
+end
+
+-- The rank the demon knows ("Rank 2"), from the spell on its bar; nil if it has none.
+-- The pet macros cast that rank by name: without it the game can keep an old rank.
+local SpellSubtext = (C_Spell and C_Spell.GetSpellSubtext) or GetSpellSubtext
+local function PetRank(spellID)
+  if not spellID or Hidden(spellID) or not SpellSubtext then return nil end
+  local ok, sub = pcall(SpellSubtext, spellID)
+  if not ok or type(sub) ~= "string" or Hidden(sub) or not sub:find("%d") then return nil end
+  return sub
 end
 
 local function UpdatePetBar()
@@ -557,8 +567,12 @@ local function UpdatePetBar()
   local family = UnitExists("pet") and UnitCreatureFamily("pet")
   local layout = family and PET_ABILITIES[family] and PetLayout(family)
   for i, b in ipairs(petButtons) do
-    local slot, texture
-    if layout and layout[i] then slot, texture = FindPetSlot(layout[i]) end
+    local slot, texture, spellID
+    if layout and layout[i] then slot, texture, spellID = FindPetSlot(layout[i]) end
+    if slot and spellID then -- remember its rank (also for when this demon isn't out)
+      db.petRanks = db.petRanks or {}
+      db.petRanks[layout[i]] = PetRank(spellID) or false
+    end
     b:SetAttribute("type", slot and "pet" or nil)
     b:SetAttribute("action", slot)
     b.texture = texture
@@ -1464,7 +1478,8 @@ local function PetMacroBody(i)
     if choice and PET_SLASH[choice] then
       lines[#lines + 1] = PET_SLASH[choice] .. " [pet:" .. family .. "]"
     elseif choice then
-      casts[#casts + 1] = "[pet:" .. family .. "] " .. choice
+      local rank = db.petRanks and db.petRanks[choice]
+      casts[#casts + 1] = "[pet:" .. family .. "] " .. choice .. (rank and ("(" .. rank .. ")") or "")
     end
   end
   local body = "#showtooltip"
