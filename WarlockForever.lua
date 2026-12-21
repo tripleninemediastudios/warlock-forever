@@ -2257,11 +2257,18 @@ do
   local ARMOR = { [687] = true, [696] = true, [706] = true, [1086] = true, [11733] = true,
     [11734] = true, [11735] = true }
   local ARMOR_TIME = 30 * 60
+  -- A new demon (summon any of the four, or Enslave Demon) always ends Soul Link. Your own cast
+  -- stays readable in a fight, where the pet's GUID may be hidden.
+  local NEW_DEMON = { [688] = true, [697] = true, [712] = true, [691] = true,
+    [1098] = true, [11725] = true, [11726] = true }
   local function Row(key) for _, r in ipairs(REMINDERS) do if r.key == key then return r end end end
   f:SetScript("OnEvent", Guard("buff casts", function(_, _, unit, _, spellID)
     if Hidden(spellID) then return end
     if unit == "player" and spellID == DEMONIC_SACRIFICE then
       sacrificedAt = GetTime()
+      SetSoulLink(false) -- the demon is gone
+    elseif unit == "player" and NEW_DEMON[spellID] then
+      SetSoulLink(false)
     elseif unit == "player" and ARMOR[spellID] then
       local r = Row("rArmor")
       if r then r.last = { "ok", 1, Clock(ARMOR_TIME), nil, ends = GetTime() + ARMOR_TIME, length = ARMOR_TIME } end

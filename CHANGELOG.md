@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Fix: the Demon Armor bar keeps counting down during a fight instead of switching to a plain "On" when the game hides the buff's timer.
-- Fix: the Soul Link bar no longer turns red after a /reload in the middle of a fight; it remembers whether Soul Link was up.
+- Fix: the Soul Link bar no longer turns red after a /reload in the middle of a fight; it remembers whether Soul Link was up. Summoning or enslaving a new demon still ends it, in a fight too.
 - Fix: your soulstone timer, Soulstone cooldown and your demons' spell ranks are now kept per character. Before, every warlock on the account shared them, so an alt could see your main's soulstone cooldown or a pet button could ask for a rank that character's demon doesn't know yet.
 - Summon announce: if the game hides your target's name, the line says "a group member" instead of "your target".
 
