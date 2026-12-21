@@ -33,6 +33,9 @@ local defaults = { shardTrim = true, announce = false,
   nightfall = true, nightfallSound = true, shardMin = 5,
   ssTracker = false, summonAnnounce = false, summonChannel = "group", shardOtherBags = false }
 local db
+-- This character's own state (WarlockForeverCharDB): your soulstone timer and cooldown, your
+-- demons' spell ranks, Soul Link. db is shared by every character on the account (settings).
+local me
 -- Warlocks only: on any other class the addon stays idle (no events, no deleting, no
 -- macros, no tracker) and the settings window says so. Known once the addon has loaded.
 local isLock = true
@@ -268,7 +271,7 @@ local function SummonSay() return db and db.summonChannel == "say" end
 -- who you're summoning: your target when you pressed it
 local function SummonTarget()
   local who = UnitExists("target") and UnitName("target")
-  if not who or Hidden(who) then who = "your target" end
+  if not who or Hidden(who) then who = "a group member" end -- the chat line goes to others
   return who
 end
 local function AnnounceSummon(who, channel)
@@ -301,14 +304,14 @@ local SOULSTONE_USE = { [20707] = true, [20762] = true, [20763] = true, [20764] 
 local SOULSTONE_TIME = 30 * 60
 local WatchSoulstone -- set further down: follows the person who has your soulstone
 local function StartSoulstoneTrack(name)
-  if db then db.ssName, db.ssUntil, db.ssUsedAt = name, time() + SOULSTONE_TIME, time() end
+  if me then me.ssName, me.ssUntil, me.ssUsedAt = name, time() + SOULSTONE_TIME, time() end
 end
 -- A soulstone can be used again 30 minutes after the last one (the game's own item cooldown, or
 -- our note of your last Soulstone, which also holds while you have none in your bags)
 -- true when a soulstone could be used now, false when on cooldown, nil when the game won't say.
 -- The short global cooldown after any spell also shows here: it doesn't count.
 local function SoulstoneReady()
-  if db and db.ssUsedAt and time() - db.ssUsedAt < SOULSTONE_TIME then return false end
+  if me and me.ssUsedAt and time() - me.ssUsedAt < SOULSTONE_TIME then return false end
   for _, s in ipairs(SOULSTONES) do
     local start, dur = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(s[1])
     if Hidden(start) or Hidden(dur) then return nil end
@@ -563,15 +566,16 @@ local function PetRank(spellID)
 end
 
 local function UpdatePetBar()
-  if InCombatLockdown() or not db then return end
+  if InCombatLockdown() or not (db and me) then return end
   local family = UnitExists("pet") and UnitCreatureFamily("pet")
+  if Hidden(family) then family = nil end
   local layout = family and PET_ABILITIES[family] and PetLayout(family)
   for i, b in ipairs(petButtons) do
     local slot, texture, spellID
     if layout and layout[i] then slot, texture, spellID = FindPetSlot(layout[i]) end
     if slot and spellID then -- remember its rank (also for when this demon isn't out)
-      db.petRanks = db.petRanks or {}
-      db.petRanks[layout[i]] = PetRank(spellID) or false
+      me.petRanks = me.petRanks or {}
+      me.petRanks[layout[i]] = PetRank(spellID) or false
     end
     b:SetAttribute("type", slot and "pet" or nil)
     b:SetAttribute("action", slot)
@@ -730,7 +734,7 @@ local function PlayerBuffs()
     list[name] = { dur = dur, exp = exp }
   end
   -- no buffs at all while in combat is far more likely hidden than real: treat as "can't tell"
-  if next(list) == nil and (InCombatLockdown() or UnitAffectingCombat("player")) then return nil end
+  if next(list) == nil and InFight() then return nil end
   return list
 end
 
@@ -761,7 +765,12 @@ local function Sacrificed(b)
 end
 -- Soul Link: true when it's on, false once it's surely gone (your demon changed or left, which
 -- always ends it), nil when unknown. Lets the bar turn red in a fight, where the buff list lies.
+-- Kept for this character across a /reload (a reload mid-fight can't read the buff list).
 local soulLinkOn
+local function SetSoulLink(on)
+  soulLinkOn = on
+  if me then me.soulLink = on end
+end
 -- Is a demon out and alive? true / false, or nil when the game won't say. In a fight the game may
 -- hide the pet's state from addons; then whether your pet action bar is up tells.
 local function DemonOut()
@@ -842,17 +851,17 @@ local REMINDERS = {
       -- demon on purpose: Demonic Sacrifice, or mounted. A demon out is always checked.
       if DemonOut() == false then
         if IsMounted() or Sacrificed(b) then return end
-        soulLinkOn = false
+        SetSoulLink(false)
         return "bad", 1, "Missing"
       end
-      if b and HasAny(b, 19028) then soulLinkOn = true return "ok", 1, "On" end
+      if b and HasAny(b, 19028) then SetSoulLink(true) return "ok", 1, "On" end
       if InCombatLockdown() or not b then
         -- in a fight the list can leave it out, so only a demon change (or Soul Link cast) tells
         if soulLinkOn == false then return "bad", 1, "Missing" end
         if soulLinkOn then return "ok", 1, "On" end
         return "?"
       end
-      soulLinkOn = false
+      SetSoulLink(false)
       return "bad", 1, "Missing"
     end },
   { key = "rWeapon", label = "Weapon stone",
@@ -877,9 +886,9 @@ local REMINDERS = {
     end },
   { key = "rSoulstone", label = "Soulstone", icon = function() return GetItemIcon(16896) end,
     eval = function(b)
-      local left = db.ssUntil and db.ssUntil - time() or 0
+      local left = me and me.ssUntil and me.ssUntil - time() or 0
       if left > 0 and db.ssTracker then
-        return "ok", left / SOULSTONE_TIME, Clock(left), "Soulstone: " .. (db.ssName or "?")
+        return "ok", left / SOULSTONE_TIME, Clock(left), "Soulstone: " .. (me.ssName or "?")
       end
       -- "Not used" / "Make one" only when a soulstone could be used now: off cooldown, and not
       -- already on you (Soulstone Resurrection, any rank)
@@ -1003,6 +1012,11 @@ local function UpdateReminders()
     for _, r in ipairs(REMINDERS) do
       if db[r.key] then
         local ok, status, fill, right, label = pcall(r.eval, buffs)
+        -- the buff is up but the game hides its timer (in a fight): a countdown it already knew keeps
+        -- counting instead of turning into a plain "On" (Demon Armor)
+        if ok and status == "ok" and right == "On" and r.last and r.last.ends and r.last.ends > GetTime() then
+          status = "?"
+        end
         -- "?": the game hides what this bar needs right now (it does in combat on WoW Forever).
         -- Keep showing what it last knew instead of the bar vanishing and coming back.
         if ok and status == "?" then
@@ -1171,8 +1185,8 @@ function SB.Cooldown(b)
   if not id then return end
   local start, dur = (C_Container and C_Container.GetItemCooldown or GetItemCooldown)(id)
   if Hidden(start) or Hidden(dur) then start, dur = nil, nil end
-  if d.key == "stone" and not (start and dur and dur > 1.5) and db.ssUsedAt then
-    local ago = time() - db.ssUsedAt -- our note of your last Soulstone, while you hold none
+  if d.key == "stone" and not (start and dur and dur > 1.5) and me and me.ssUsedAt then
+    local ago = time() - me.ssUsedAt -- our note of your last Soulstone, while you hold none
     if ago < SOULSTONE_TIME then start, dur = GetTime() - ago, SOULSTONE_TIME end
   end
   if start and dur and dur > 1.5 then b.cd:SetCooldown(start, dur) else b.cd:Clear() end
@@ -1478,7 +1492,7 @@ local function PetMacroBody(i)
     if choice and PET_SLASH[choice] then
       lines[#lines + 1] = PET_SLASH[choice] .. " [pet:" .. family .. "]"
     elseif choice then
-      local rank = db.petRanks and db.petRanks[choice]
+      local rank = me and me.petRanks and me.petRanks[choice]
       casts[#casts + 1] = "[pet:" .. family .. "] " .. choice .. (rank and ("(" .. rank .. ")") or "")
     end
   end
@@ -2243,16 +2257,23 @@ do
   local ARMOR = { [687] = true, [696] = true, [706] = true, [1086] = true, [11733] = true,
     [11734] = true, [11735] = true }
   local ARMOR_TIME = 30 * 60
+  -- A new demon (summon any of the four, or Enslave Demon) always ends Soul Link. Your own cast
+  -- stays readable in a fight, where the pet's GUID may be hidden.
+  local NEW_DEMON = { [688] = true, [697] = true, [712] = true, [691] = true,
+    [1098] = true, [11725] = true, [11726] = true }
   local function Row(key) for _, r in ipairs(REMINDERS) do if r.key == key then return r end end end
   f:SetScript("OnEvent", Guard("buff casts", function(_, _, unit, _, spellID)
     if Hidden(spellID) then return end
     if unit == "player" and spellID == DEMONIC_SACRIFICE then
       sacrificedAt = GetTime()
+      SetSoulLink(false) -- the demon is gone
+    elseif unit == "player" and NEW_DEMON[spellID] then
+      SetSoulLink(false)
     elseif unit == "player" and ARMOR[spellID] then
       local r = Row("rArmor")
       if r then r.last = { "ok", 1, Clock(ARMOR_TIME), nil, ends = GetTime() + ARMOR_TIME, length = ARMOR_TIME } end
     elseif unit == "player" and spellID == 19028 then
-      soulLinkOn = true
+      SetSoulLink(true)
     else
       return
     end
@@ -2303,7 +2324,19 @@ events:SetScript("OnEvent", function(self, event, arg1)
       SB.frame:SetPoint(db.stoneBarPos[1], UIParent, db.stoneBarPos[2], db.stoneBarPos[3], db.stoneBarPos[4])
     end
     self:UnregisterEvent("ADDON_LOADED")
+    WarlockForeverCharDB = WarlockForeverCharDB or {}
+    me = WarlockForeverCharDB
     local _, class = UnitClass("player")
+    -- Up to 1.0.5 the soulstone timer and pet ranks sat in the shared settings, so every warlock
+    -- on the account saw them: they move to the first warlock that logs in (and leave the shared part).
+    if class == "WARLOCK" and (db.ssUntil or db.ssUsedAt or db.petRanks) then
+      if me.ssUsedAt == nil and me.ssUntil == nil then
+        me.ssName, me.ssUntil, me.ssUsedAt = db.ssName, db.ssUntil, db.ssUsedAt
+      end
+      if me.petRanks == nil then me.petRanks = db.petRanks end
+      db.ssName, db.ssUntil, db.ssUsedAt, db.petRanks = nil, nil, nil, nil
+    end
+    soulLinkOn = me.soulLink -- what it was before a /reload (the buff list may be hidden right now)
     isLock = class == nil or class == "WARLOCK" -- unknown this early: count as a warlock
     if not isLock then
       remind:Hide()
@@ -2342,9 +2375,12 @@ events:SetScript("OnEvent", function(self, event, arg1)
     return
   elseif event == "UNIT_PET" then
     -- a new demon, or none, ends Soul Link (the same demon, e.g. after a loading screen, doesn't)
+    -- A hidden GUID (in a fight, or right after a /reload in one) tells nothing: keep what we knew.
     local guid = UnitGUID("pet")
-    if Hidden(guid) or not guid or guid ~= self.petGUID then soulLinkOn = false end
-    self.petGUID = (not Hidden(guid) and guid) or nil
+    if not Hidden(guid) then
+      if not guid or guid ~= me.petGUID then SetSoulLink(false) end
+      me.petGUID = guid
+    end
     if DemonOut() then sacrificedAt = -DEMONIC_SACRIFICE_TIME end -- a demon out again: window over
     RefreshAll()
   else
@@ -2427,10 +2463,10 @@ do
   end
   local function Check()
     queued = false
-    if not (db and db.ssUntil and db.ssUntil > time() and unit) then return end
+    if not (me and me.ssUntil and me.ssUntil > time() and unit) then return end
     if time() - since < 5 then return end -- just cast: the buff may not have landed yet
     if HasSoulstone(unit) == false then
-      db.ssUntil = nil
+      me.ssUntil = nil
       QueueReminders()
       watch:UnregisterEvent("UNIT_AURA")
       unit = nil
@@ -2440,9 +2476,9 @@ do
     watch:UnregisterEvent("UNIT_AURA")
     unit = nil
     if not isLock then return end
-    if not (db and db.ssTracker and db.ssUntil and db.ssUntil > time()) then return end
-    unit = FindUnit(db.ssName)
-    since = db.ssUntil - SOULSTONE_TIME
+    if not (db and me and db.ssTracker and me.ssUntil and me.ssUntil > time()) then return end
+    unit = FindUnit(me.ssName)
+    since = me.ssUntil - SOULSTONE_TIME
     if unit then watch:RegisterUnitEvent("UNIT_AURA", unit) end
   end
   watch:RegisterEvent("GROUP_ROSTER_UPDATE")
