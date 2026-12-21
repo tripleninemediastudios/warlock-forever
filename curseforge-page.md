@@ -29,7 +29,7 @@ Open the settings (`/wlf`) and drag any of these onto an action bar, like a spel
 | Button | What it does |
 |---|---|
 | **Shard Trim** | A press with your soul bag full deletes one Soul Shard (optionally a stray one from your other bags first) |
-| **Pet 1-4** | Pick an ability or pet command per demon for each button. Pet 1 starts as each demon's key ability (Sacrifice, Seduction, Spell Lock, Fire Shield) and Pet 2 its second; Pet 3 and 4 start empty. The button does the right one for the demon you have out |
+| **Pet 1-4** | Pick an ability or pet command per demon for each button. Pet 1 starts as each demon's key ability (Sacrifice, Seduction, Spell Lock, Fire Shield) and Pet 2 its second; Pet 3 and 4 start empty. The button does the right one for the demon you have out, at the rank your demon knows |
 
 ### Tracker
 
