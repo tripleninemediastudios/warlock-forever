@@ -4,6 +4,7 @@
 ## Version: @project-version@
 ## IconTexture: Interface\AddOns\WarlockForever\Media\icon
 ## SavedVariables: WarlockForeverDB
+## SavedVariablesPerCharacter: WarlockForeverCharDB
 ## X-Curse-Project-ID: 1857620
 
 WarlockForever.lua
